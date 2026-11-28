@@ -122,6 +122,21 @@ td.r,th.r{text-align:right}
 .star[aria-pressed="true"]{border-color:var(--warn);color:var(--warn);font-weight:600}
 .follow{display:flex;flex-wrap:wrap;gap:8px}
 .is-fav{color:var(--warn);font-size:.8rem}
+.gate{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:max(40px,env(safe-area-inset-top)) 16px 40px}
+.gate .card{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px;display:flex;flex-direction:column;gap:14px}
+.gate .card h1{font-size:1.9rem}
+.gate .card p{margin:0;color:var(--muted);font-size:.9rem}
+.field{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
+.field input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px 10px}
+.gate .btn{padding:10px 12px;font-size:.95rem}
+.linkbtn{background:none;border:0;color:var(--accent);padding:0;text-decoration:underline;font-size:.85rem;text-align:left}
+.msg{font-size:.85rem;border-radius:6px;padding:8px 10px;background:var(--chip)}
+.msg.err{background:color-mix(in srgb,var(--live) 14%,var(--panel));color:var(--ink)}
+.acct{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.8rem;color:var(--muted)}
+.acct .btn{padding:4px 10px;font-size:.8rem}
+.ulist{display:flex;flex-direction:column;gap:6px}
+.urow{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0;font-size:.88rem}
+.urow span{overflow:hidden;text-overflow:ellipsis;min-width:0}
 footer{color:var(--muted);font-size:.8rem;display:flex;flex-direction:column;gap:4px}
 footer p{margin:0;max-width:75ch}
 @media (max-width:640px){
@@ -145,6 +160,7 @@ footer p{margin:0;max-width:75ch}
         <select id="sel-leagues"><option value="5" selected>Top 5</option><option value="10">Top 10</option></select>
       </label>
     </div>
+    <div class="acct" id="acct" hidden></div>
     <div class="status" id="status"><span class="dot" id="dot"></span><span id="status-text">Preparando…</span></div>
   </header>
 
@@ -196,6 +212,10 @@ footer p{margin:0;max-width:75ch}
   </footer>
 </div>
 
+<div class="gate" id="gate" hidden>
+  <div class="card" id="gate-card"></div>
+</div>
+<script src="firebase-config.js"></script>
 <script>
 "use strict";
 
@@ -389,6 +409,7 @@ function ingest(doc){
   state.matches[lg].forEach(m => { state["pl:" + m.id] = "ok"; });
 }
 async function connect(){
+  if (window.FIREBASE_CONFIG) return connectPrivate();
   const load = async () => {
     try {
       const r = await fetch("data/ligas.json?t=" + Date.now(), {cache: "no-store"});
@@ -405,6 +426,113 @@ async function connect(){
   await load();
   setInterval(() => { if (!document.hidden) load(); }, 120000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+}
+
+
+/* ---------- acceso privado (Firebase) ---------- */
+const FB_VER = "10.12.2";
+const fb = {auth: null, db: null, user: null, admin: false, unsub: [], view: "login", note: "", err: "", delArm: false};
+const loadScript = src => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => ko(new Error("No se pudo cargar " + src)); document.head.appendChild(s); });
+const AUTH_ERR = {"auth/invalid-credential": "Correo o contraseña incorrectos.", "auth/wrong-password": "Correo o contraseña incorrectos.", "auth/user-not-found": "Correo o contraseña incorrectos.",
+  "auth/email-already-in-use": "Ese correo ya tiene cuenta. Entra con tu contraseña.", "auth/weak-password": "La contraseña debe tener al menos 6 caracteres.",
+  "auth/invalid-email": "Ese correo no es válido.", "auth/too-many-requests": "Demasiados intentos. Espera unos minutos.", "auth/network-request-failed": "Sin conexión. Revisa tu internet.",
+  "auth/requires-recent-login": "Por seguridad, sal y vuelve a entrar antes de eliminar la cuenta.", "permission-denied": "No tienes permiso para esto."};
+const errText = e => AUTH_ERR[e && e.code] || (e && e.message) || "Algo falló. Intenta de nuevo.";
+function gate(html){ $("gate").hidden = !html; if (html) $("gate-card").innerHTML = html; }
+function stopSubs(){ fb.unsub.forEach(f => { try { f(); } catch(e){} }); fb.unsub = []; }
+function gateLogin(){
+  const signup = fb.view === "signup", reset = fb.view === "reset";
+  gate(`<h1>Pizarra en vivo</h1>
+    <p>${reset ? "Te enviamos un correo para crear una contraseña nueva." : signup ? "Crea tu cuenta. El administrador debe aprobarla antes de que veas los datos." : "Entra con tu cuenta para ver los partidos."}</p>
+    ${fb.err ? `<div class="msg err" role="alert">${esc(fb.err)}</div>` : ""}${fb.note ? `<div class="msg" role="status">${esc(fb.note)}</div>` : ""}
+    <form id="f-auth" class="section" novalidate>
+      <label class="field">Correo<input id="a-email" type="email" autocomplete="email" required></label>
+      ${reset ? "" : `<label class="field">Contraseña<input id="a-pass" type="password" autocomplete="${signup ? "new-password" : "current-password"}" minlength="6" required></label>`}
+      <button class="btn" type="submit">${reset ? "Enviar correo" : signup ? "Crear cuenta" : "Entrar"}</button>
+    </form>
+    ${signup || reset ? `<button type="button" class="linkbtn" data-view="login">Ya tengo cuenta: entrar</button>` : `<button type="button" class="linkbtn" data-view="signup">No tengo cuenta: crear una</button><button type="button" class="linkbtn" data-view="reset">Olvidé mi contraseña</button>`}`);
+}
+function gatePending(){
+  gate(`<h1>Cuenta en espera</h1>
+    <p>Tu cuenta <b>${esc(fb.user.email)}</b> está creada. El administrador debe aprobarla; cuando lo haga, esta pantalla se abre sola.</p>
+    ${fb.err ? `<div class="msg err">${esc(fb.err)}</div>` : ""}
+    <button type="button" class="btn ghost" data-act="logout">Salir</button>
+    <button type="button" class="linkbtn" data-act="delete">${fb.delArm ? "Toca otra vez para eliminar tu cuenta" : "Eliminar mi cuenta"}</button>`);
+}
+function renderAcct(){
+  const a = $("acct"); if (!fb.user) { a.hidden = true; return; }
+  a.hidden = false;
+  a.innerHTML = `<span>${esc(fb.user.email)}</span>${fb.admin ? `<button type="button" class="btn ghost" data-act="users">Usuarios</button>` : ""}<button type="button" class="btn ghost" data-act="logout">Salir</button><button type="button" class="linkbtn" data-act="delete">${fb.delArm ? "Toca otra vez para eliminar" : "Eliminar cuenta"}</button>`;
+}
+function gateUsers(list){
+  const pend = list.filter(u => !u.aprobado), ok = list.filter(u => u.aprobado);
+  const row = u => `<div class="urow"><span>${esc(u.email || u.id)}</span>${u.id === fb.user.uid ? '<span class="mini">tú</span>' : `<button type="button" class="btn${u.aprobado ? " ghost" : ""}" data-approve="${esc(u.id)}" data-val="${!u.aprobado}">${u.aprobado ? "Quitar acceso" : "Aprobar"}</button>`}</div>`;
+  gate(`<h1>Usuarios</h1>${fb.err ? `<div class="msg err">${esc(fb.err)}</div>` : ""}
+    <h3>Esperando aprobación (${pend.length})</h3><div class="ulist">${pend.map(row).join("") || '<p class="note">Nadie en espera.</p>'}</div>
+    <h3>Con acceso (${ok.length})</h3><div class="ulist">${ok.map(row).join("")}</div>
+    <button type="button" class="btn" data-act="close-users">Volver a la app</button>`);
+}
+function openData(){
+  gate(null); renderAcct();
+  const u = fb.db.collection("ligas").onSnapshot(snap => {
+    snap.forEach(d => { try { const j = JSON.parse(d.data().data); ingest(j); if (j.source) $("fuente").textContent = j.source; } catch(e){} });
+    state.loaded = true; state.error = null; render(); updateStatusLine();
+  }, e => { state.error = "No se pudieron leer los datos: " + errText(e); render(); updateStatusLine(); });
+  fb.unsub.push(u);
+}
+async function onUser(user){
+  stopSubs(); fb.user = user; fb.admin = false; fb.err = ""; fb.delArm = false;
+  state.matches = {}; state.loaded = false; render();
+  if (!user) { renderAcct(); gateLogin(); return; }
+  gate(`<p class="loading">Revisando tu acceso…</p>`);
+  try {
+    fb.admin = (await fb.db.collection("admins").doc(user.uid).get()).exists;
+    const ref = fb.db.collection("usuarios").doc(user.uid);
+    if (!(await ref.get()).exists) await ref.set({email: user.email, aprobado: false, creado: firebase.firestore.FieldValue.serverTimestamp()});
+    if (fb.admin) { openData(); return; }
+    let opened = false;
+    fb.unsub.push(ref.onSnapshot(d => {
+      const ok = d.exists && d.data().aprobado === true;
+      if (ok && !opened) { opened = true; openData(); }
+      else if (!ok) { if (opened) { stopSubs(); onUser(user); return; } renderAcct(); gatePending(); }
+    }, e => { fb.err = errText(e); gatePending(); }));
+  } catch(e) { fb.err = errText(e); renderAcct(); gatePending(); }
+}
+async function connectPrivate(){
+  gate(`<p class="loading">Cargando…</p>`);
+  try {
+    for (const m of ["app", "auth", "firestore"]) await loadScript(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-${m}-compat.js`);
+  } catch(e) { gate(`<h1>Sin conexión</h1><p>No se pudo abrir el acceso. Revisa tu internet y vuelve a abrir la app.</p>`); return; }
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+  fb.auth = firebase.auth(); fb.db = firebase.firestore();
+  fb.auth.languageCode = "es";
+  fb.auth.onAuthStateChanged(onUser);
+  document.addEventListener("submit", async e => {
+    if (e.target.id !== "f-auth") return; e.preventDefault();
+    const email = $("a-email").value.trim(), pass = $("a-pass") ? $("a-pass").value : "";
+    fb.err = ""; fb.note = "";
+    try {
+      if (fb.view === "reset") { await fb.auth.sendPasswordResetEmail(email); fb.note = "Listo. Revisa tu correo (también la carpeta de spam)."; fb.view = "login"; gateLogin(); }
+      else if (fb.view === "signup") await fb.auth.createUserWithEmailAndPassword(email, pass);
+      else await fb.auth.signInWithEmailAndPassword(email, pass);
+    } catch(err) { fb.err = errText(err); gateLogin(); if ($("a-email")) $("a-email").value = email; }
+  });
+  document.addEventListener("click", async e => {
+    const v = e.target.closest("[data-view]"); if (v) { fb.view = v.dataset.view; fb.err = ""; fb.note = ""; gateLogin(); return; }
+    const a = e.target.closest("[data-act]");
+    const ap = e.target.closest("[data-approve]");
+    if (ap) { try { await fb.db.collection("usuarios").doc(ap.dataset.approve).update({aprobado: ap.dataset.val === "true"}); } catch(err) { fb.err = errText(err); } return; }
+    if (!a) return;
+    const act = a.dataset.act;
+    if (act === "logout") { stopSubs(); await fb.auth.signOut(); }
+    else if (act === "delete") {
+      if (!fb.delArm) { fb.delArm = true; renderAcct(); if (!$("gate").hidden && fb.user) gatePending(); setTimeout(() => { fb.delArm = false; renderAcct(); }, 6000); return; }
+      try { const u = fb.auth.currentUser; stopSubs(); await fb.db.collection("usuarios").doc(u.uid).delete().catch(() => {}); await u.delete(); fb.note = "Tu cuenta fue eliminada."; }
+      catch(err) { fb.err = errText(err); fb.delArm = false; renderAcct(); if (!$("gate").hidden) gatePending(); }
+    }
+    else if (act === "users") { fb.err = ""; const u = fb.db.collection("usuarios").onSnapshot(s => gateUsers(s.docs.map(d => ({id: d.id, ...d.data()}))), err => { fb.err = errText(err); gateUsers([]); }); fb.usersUnsub = u; }
+    else if (act === "close-users") { if (fb.usersUnsub) fb.usersUnsub(); fb.usersUnsub = null; gate(null); }
+  });
 }
 
 /* ---------- jugadores ---------- */

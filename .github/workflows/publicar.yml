@@ -28,8 +28,14 @@ jobs:
         with:
           ref: main
       - uses: actions/configure-pages@v5
+      - name: Armar el sitio
+        run: |
+          mkdir -p _site/data
+          cp index.html politica-privacidad.html manifest.webmanifest sw.js firebase-config.js _site/
+          cp -r icons _site/
+          cp data/*.json _site/data/ 2>/dev/null || true
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
       - id: deploy
         uses: actions/deploy-pages@v4
