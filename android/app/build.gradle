@@ -1,0 +1,42 @@
+plugins {
+    id "com.android.application"
+}
+
+def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+def ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+
+android {
+    namespace "com.estandaresgs1.pizarra"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.estandaresgs1.pizarra"
+        minSdk 24
+        targetSdk 35
+        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
+        versionName "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "1")
+    }
+
+    signingConfigs {
+        if (ks && ksPass) {
+            release {
+                storeFile file(ks)
+                storePassword ksPass
+                keyAlias "pizarra"
+                keyPassword ksPass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ks && ksPass) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
