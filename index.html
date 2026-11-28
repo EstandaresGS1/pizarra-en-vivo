@@ -109,6 +109,19 @@ td.r,th.r{text-align:right}
 .form .W{background:var(--good)}.form .D{background:var(--bar-d)}.form .L{background:var(--live)}
 .note{color:var(--muted);font-size:.8rem;margin:0}
 .loading{color:var(--muted);font-size:.85rem}
+.filters{display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.frow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.frow > .lab{font-size:.75rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;min-width:58px}
+.search{flex:1 1 220px;min-width:0;display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.search input{flex:1;min-width:0;border:0;background:transparent;font:inherit;color:inherit;outline:none}
+.chip .n{opacity:.7;margin-left:4px;font-variant-numeric:tabular-nums}
+.chip.fav[aria-pressed="true"]{background:var(--warn);color:#fff}
+.chip.clear{background:transparent;color:var(--accent);text-decoration:underline}
+.logo{flex:none;width:22px;height:22px;object-fit:contain}
+.star{background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:.85rem;display:inline-flex;gap:6px;align-items:center}
+.star[aria-pressed="true"]{border-color:var(--warn);color:var(--warn);font-weight:600}
+.follow{display:flex;flex-wrap:wrap;gap:8px}
+.is-fav{color:var(--warn);font-size:.8rem}
 footer{color:var(--muted);font-size:.8rem;display:flex;flex-direction:column;gap:4px}
 footer p{margin:0;max-width:75ch}
 @media (max-width:640px){
@@ -136,6 +149,16 @@ footer p{margin:0;max-width:75ch}
   </header>
 
   <div class="banner" id="banner" hidden></div>
+
+  <section class="filters" aria-label="Filtros">
+    <div class="frow">
+      <label class="search"><span aria-hidden="true">🔍</span><input id="q" type="search" placeholder="Buscar equipo" autocomplete="off" aria-label="Buscar equipo"></label>
+      <button type="button" class="chip fav" id="f-fav" aria-pressed="false">★ Mis equipos</button>
+      <button type="button" class="chip clear" id="f-clear" hidden>Quitar filtros</button>
+    </div>
+    <div class="frow"><span class="lab">Estado</span><div class="chips" id="f-state"></div></div>
+    <div class="frow"><span class="lab">Liga</span><div class="chips" id="f-league"></div></div>
+  </section>
 
   <section class="section" id="sec-top">
     <div class="sec-head">
@@ -317,9 +340,34 @@ function bookProbs(m){
 /* ---------- estado ---------- */
 const state = {
   nLeagues: store.get("pz.n", 5), matches: {}, standings: {}, teamStats: {}, rosters: {}, summaries: {}, updated: {},
-  open: new Set(), topFilter: "Todos", loaded: false, error: null, slow: false
+  open: new Set(), topFilter: "Todos", fState: store.get("pz.fs", "all"), fLeague: store.get("pz.fl", "all"), fFav: store.get("pz.ff", false), q: "",
+  fav: new Set(store.get("pz.fav", [])), badLogo: new Set(), loaded: false, error: null, slow: false
 };
 const leagues = () => state.nLeagues === 10 ? LEAGUES_10 : LEAGUES_5;
+/* ---------- filtros y favoritos ---------- */
+const favKey = (m, t) => m.lg + ":" + t.id;
+const isFav = (m, t) => state.fav.has(favKey(m, t));
+const norm = v => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const STATES = [["all", "Todos"], ["in", "En vivo"], ["pre", "Por jugar"], ["post", "Terminados"]];
+function passes(m, skip){
+  if (skip !== "state" && state.fState !== "all" && m.state !== state.fState) return false;
+  if (skip !== "league" && state.fLeague !== "all" && m.lg !== state.fLeague) return false;
+  if (state.fFav && !isFav(m, m.home) && !isFav(m, m.away)) return false;
+  if (state.q) { const q = norm(state.q); if (![m.home.name, m.home.full, m.away.name, m.away.full].some(n => norm(n).includes(q))) return false; }
+  return true;
+}
+function saveFav(){ store.set("pz.fav", [...state.fav]); if (window.onFavChange) window.onFavChange([...state.fav]); }
+function renderFilters(raw){
+  if (!leagues().some(l => l.code === state.fLeague)) state.fLeague = "all";
+  $("f-state").innerHTML = STATES.map(([k, l]) => { const n = raw.filter(m => passes(m, "state") && (k === "all" || m.state === k)).length;
+    return `<button type="button" class="chip" data-fs="${k}" aria-pressed="${state.fState === k}">${esc(l)}<span class="n">${n}</span></button>`; }).join("");
+  const ls = [{code: "all", name: "Todas"}].concat(leagues());
+  $("f-league").innerHTML = ls.map(l => { const n = raw.filter(m => passes(m, "league") && (l.code === "all" || m.lg === l.code)).length;
+    return (l.code === "all" || n || state.fLeague === l.code) ? `<button type="button" class="chip" data-fl="${l.code}" aria-pressed="${state.fLeague === l.code}">${esc(l.name)}<span class="n">${n}</span></button>` : ""; }).join("");
+  $("f-fav").setAttribute("aria-pressed", String(state.fFav));
+  $("f-fav").textContent = "★ Mis equipos" + (state.fav.size ? " (" + state.fav.size + ")" : "");
+  $("f-clear").hidden = !(state.fState !== "all" || state.fLeague !== "all" || state.fFav || state.q);
+}
 const lgName = code => (LEAGUES_10.find(l => l.code === code) || {}).name || code;
 function findMatch(id){ for (const k in state.matches) { const m = state.matches[k].find(x => x.id === id); if (m) return m; } return null; }
 
@@ -391,6 +439,7 @@ function updateStatusLine(){
 }
 setInterval(updateStatusLine, 15000);
 const badge = t => {
+  if (t.logo && !state.badLogo.has(t.logo)) return `<img class="logo" src="${esc(t.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-logo="${esc(t.logo)}">`;
   const ok = /^[0-9a-f]{6}$/i.test(t.color || ""); let st = "";
   if (ok) { const n = parseInt(t.color, 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; const light = (0.299 * r + 0.587 * g + 0.114 * b) > 170;
     st = ` style="background:#${t.color};color:${light ? "#111" : "#fff"};${light ? "box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)" : ""}"`; }
@@ -404,7 +453,9 @@ function stateCell(m){
 function formHtml(f){ return f ? `<span class="form">${f.slice(-5).split("").map(c => `<b class="${esc(c)}">${c === "W" ? "G" : c === "D" ? "E" : c === "L" ? "P" : esc(c)}</b>`).join("")}</span>` : "–"; }
 
 function render(){
-  const all = leagues().flatMap(l => state.matches[l.code] || []);
+  const raw = leagues().flatMap(l => state.matches[l.code] || []);
+  renderFilters(raw);
+  const all = raw.filter(m => passes(m));
   // filtros de "lo más probable"
   const cats = ["Todos", "Resultado", "Goles", "Ambos marcan", "Equipo marca", "Hándicap", "Córners", "Tarjetas", "Faltas"];
   $("top-filters").innerHTML = cats.map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${state.topFilter === c}">${esc(c)}</button>`).join("");
@@ -432,10 +483,13 @@ function render(){
 
   // partidos
   const live = all.filter(m => m.state === "in").length;
-  $("matches-sub").textContent = `${all.length} partidos${live ? " · " + live + " en juego" : ""} · hoy`;
+  const filtered = all.length !== raw.length;
+  $("matches-sub").textContent = `${all.length}${filtered ? " de " + raw.length : ""} partidos${live ? " · " + live + " en juego" : ""} · hoy`;
+  const favFirst = m => (isFav(m, m.home) || isFav(m, m.away)) ? -1 : 0;
   $("leagues").innerHTML = leagues().map(l => {
-    const ms = (state.matches[l.code] || []).slice().sort((a, b) => (a.state === "in" ? -1 : 0) - (b.state === "in" ? -1 : 0) || a.date.localeCompare(b.date));
+    const ms = all.filter(m => m.lg === l.code).sort((a, b) => favFirst(a) - favFirst(b) || (a.state === "in" ? -1 : 0) - (b.state === "in" ? -1 : 0) || a.date.localeCompare(b.date));
     const err = null;
+    if (filtered && !ms.length) return "";
     if (!ms.length && !err) return state.matches[l.code] ? `<div class="league"><h2>${esc(l.name)} <span>sin partidos este día</span></h2></div>` : "";
     return `<div class="league"><h2>${esc(l.name)} <span>${ms.length} partidos</span></h2>
       ${err ? `<div class="banner" data-kind="error">${esc(err)}</div>` : ""}
@@ -446,6 +500,7 @@ function render(){
 function emptyText(){
   if (state.error) return state.error;
   if (!state.loaded) return "Cargando partidos…";
+  if (leagues().some(l => (state.matches[l.code] || []).length)) return state.fFav && !state.fav.size ? "Todavía no sigues equipos. Abre un partido y toca ★ Seguir." : "Ningún partido coincide con los filtros.";
   return "No hay partidos de estas ligas hoy.";
 }
 function matchHtml(m){
@@ -457,8 +512,8 @@ function matchHtml(m){
     <button type="button" class="row" data-open="${esc(m.id)}" aria-expanded="${open}">
       <div class="when">${stateCell(m)}<span>${m.state === "pre" ? "" : esc(fmtTime(m.date))}</span></div>
       <div class="teams">
-        <div class="team">${badge(m.home)}<span class="tname">${esc(m.home.name)}</span><span class="mini">${esc(stat(m.home))}</span><span class="score num">${m.state === "pre" ? "" : esc(m.home.score)}</span></div>
-        <div class="team">${badge(m.away)}<span class="tname">${esc(m.away.name)}</span><span class="mini">${esc(stat(m.away))}</span><span class="score num">${m.state === "pre" ? "" : esc(m.away.score)}</span></div>
+        <div class="team">${badge(m.home)}<span class="tname">${esc(m.home.name)}</span>${isFav(m, m.home) ? '<span class="is-fav" title="Sigues este equipo">★</span>' : ""}<span class="mini">${esc(stat(m.home))}</span><span class="score num">${m.state === "pre" ? "" : esc(m.home.score)}</span></div>
+        <div class="team">${badge(m.away)}<span class="tname">${esc(m.away.name)}</span>${isFav(m, m.away) ? '<span class="is-fav" title="Sigues este equipo">★</span>' : ""}<span class="mini">${esc(stat(m.away))}</span><span class="score num">${m.state === "pre" ? "" : esc(m.away.score)}</span></div>
       </div>
       <div class="probs" aria-label="Probabilidad de local, empate y visitante">
         <div class="bar"><i class="h" style="width:${(p1 * 100).toFixed(1)}%"></i><i class="d" style="width:${(px * 100).toFixed(1)}%"></i><i class="a" style="width:${(p2 * 100).toFixed(1)}%"></i></div>
@@ -509,8 +564,10 @@ function detailHtml(m, mk, st){
   else players = rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Jugador</th><th class="r">PJ</th><th class="r">Tiros/PJ</th><th class="r">Al arco/PJ</th><th class="r">≥1 al arco</th><th class="r">≥2 tiros</th><th class="r">Marca</th>${m.state !== "pre" ? "<th>Hoy</th>" : ""}</tr></thead><tbody>
       ${rows.slice(0, 16).map(x => `<tr><td>${esc(x.p.name)} <span class="mini">${esc(x.team.abbr)}${x.p.inj ? " · lesión" : ""}</span></td><td class="r num">${x.p.apps}</td><td class="r num">${x.s.toFixed(2)}</td><td class="r num">${x.g.toFixed(2)}</td>
         <td class="r num pct${x.p1sog >= 0.6 ? " hi" : ""}">${pct(x.p1sog)}</td><td class="r num pct${x.p2s >= 0.6 ? " hi" : ""}">${pct(x.p2s)}</td><td class="r num">${pct(x.pgoal)}</td>${m.state !== "pre" ? `<td class="mini">${todayCell(x)}</td>` : ""}</tr>`).join("")}
-    </tbody></table></div>` : `<p class="loading">ESPN no tiene tiros por jugador para estos equipos.</p>`;
+    </tbody></table></div>` : `<p class="loading">Todavía no hay tiros por jugador para estos equipos.</p>`;
+  const follow = `<div class="follow">${[m.home, m.away].map(t => `<button type="button" class="star" data-fav="${esc(favKey(m, t))}" aria-pressed="${isFav(m, t)}">${isFav(m, t) ? "★ Siguiendo" : "☆ Seguir"} ${esc(t.name)}</button>`).join("")}</div>`;
   return `<div class="detail">
+    ${follow}
     <div class="grid2">${liveStats}${teamBox}${avgBox(m, mk)}</div>
     <div class="grid2"><div><h3>Probabilidades</h3>${mkt}</div><div><h3>Tiros por jugador</h3>${players}</div></div>
   </div>`;
@@ -521,7 +578,15 @@ document.addEventListener("click", e => {
   const o = e.target.closest("[data-open]");
   if (o) { const id = o.dataset.open; if (state.open.has(id)) state.open.delete(id); else state.open.add(id); render(); return; }
   const c = e.target.closest("[data-cat]"); if (c) { state.topFilter = c.dataset.cat; render(); return; }
+  const fs = e.target.closest("[data-fs]"); if (fs) { state.fState = fs.dataset.fs; store.set("pz.fs", state.fState); render(); return; }
+  const fl = e.target.closest("[data-fl]"); if (fl) { state.fLeague = fl.dataset.fl; store.set("pz.fl", state.fLeague); render(); return; }
+  const fv = e.target.closest("[data-fav]"); if (fv) { const k = fv.dataset.fav; if (state.fav.has(k)) state.fav.delete(k); else state.fav.add(k); saveFav(); render(); return; }
+  if (e.target.closest("#f-fav")) { state.fFav = !state.fFav; store.set("pz.ff", state.fFav); render(); return; }
+  if (e.target.closest("#f-clear")) { state.fState = "all"; state.fLeague = "all"; state.fFav = false; state.q = ""; $("q").value = "";
+    ["pz.fs", "pz.fl", "pz.ff"].forEach((k, i) => store.set(k, ["all", "all", false][i])); render(); return; }
 });
+let qT; $("q").addEventListener("input", e => { clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value.trim(); render(); }, 150); });
+document.addEventListener("error", e => { const t = e.target; if (t && t.dataset && t.dataset.logo) { state.badLogo.add(t.dataset.logo); clearTimeout(window._lr); window._lr = setTimeout(render, 50); } }, true);
 $("sel-leagues").value = String(state.nLeagues);
 $("sel-leagues").addEventListener("change", e => { state.nLeagues = +e.target.value; store.set("pz.n", state.nLeagues); render(); updateStatusLine(); });
 

@@ -42,7 +42,7 @@ def c_scoreboard(j, lg):
             yc = sum(1 for d in c.get("details") or [] if d.get("yellowCard") and (d.get("team") or {}).get("id") == tm.get("id"))
             rc = sum(1 for d in c.get("details") or [] if d.get("redCard") and (d.get("team") or {}).get("id") == tm.get("id"))
             return {"id": tm.get("id"), "name": tm.get("shortDisplayName") or tm.get("displayName"), "full": tm.get("displayName"),
-                    "abbr": tm.get("abbreviation"), "color": tm.get("color"), "score": t.get("score"), "form": t.get("form") or "",
+                    "abbr": tm.get("abbreviation"), "color": tm.get("color"), "logo": tm.get("logo"), "score": t.get("score"), "form": t.get("form") or "",
                     "stats": {"shots": s.get("totalShots"), "sog": s.get("shotsOnTarget"), "poss": s.get("possessionPct"),
                               "corners": s.get("wonCorners"), "fouls": s.get("foulsCommitted"), "yc": yc, "rc": rc}}
         odds = None
