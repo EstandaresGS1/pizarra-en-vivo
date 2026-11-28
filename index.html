@@ -159,6 +159,7 @@ footer p{margin:0;max-width:75ch}
       <label for="sel-leagues">Ligas
         <select id="sel-leagues"><option value="5" selected>Top 5</option><option value="10">Top 10</option></select>
       </label>
+      <button type="button" class="btn" id="btn-refresh">↻ Actualizar</button>
     </div>
     <div class="acct" id="acct" hidden></div>
     <div class="status" id="status"><span class="dot" id="dot"></span><span id="status-text">Preparando…</span></div>
@@ -423,6 +424,7 @@ async function connect(){
     }
     render(); updateStatusLine();
   };
+  window.refreshData = load;
   await load();
   setInterval(() => { if (!document.hidden) load(); }, 120000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
@@ -474,6 +476,11 @@ function gateUsers(list){
 }
 function openData(){
   gate(null); renderAcct();
+  window.refreshData = async () => {
+    const snap = await fb.db.collection("ligas").get({source: "server"});
+    snap.forEach(d => { try { ingest(JSON.parse(d.data().data)); } catch(e){} });
+    state.loaded = true; state.error = null; render(); updateStatusLine();
+  };
   const u = fb.db.collection("ligas").onSnapshot(snap => {
     snap.forEach(d => { try { const j = JSON.parse(d.data().data); ingest(j); if (j.source) $("fuente").textContent = j.source; } catch(e){} });
     state.loaded = true; state.error = null; render(); updateStatusLine();
@@ -715,6 +722,13 @@ document.addEventListener("click", e => {
 });
 let qT; $("q").addEventListener("input", e => { clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value.trim(); render(); }, 150); });
 document.addEventListener("error", e => { const t = e.target; if (t && t.dataset && t.dataset.logo) { state.badLogo.add(t.dataset.logo); clearTimeout(window._lr); window._lr = setTimeout(render, 50); } }, true);
+$("btn-refresh").addEventListener("click", async e => {
+  const b = e.currentTarget; if (b.disabled || !window.refreshData) return;
+  b.disabled = true; b.textContent = "Actualizando…";
+  try { await window.refreshData(); b.textContent = "✓ Al día"; }
+  catch(err) { b.textContent = "Sin conexión"; }
+  setTimeout(() => { b.disabled = false; b.textContent = "↻ Actualizar"; }, 2500);
+});
 $("sel-leagues").value = String(state.nLeagues);
 $("sel-leagues").addEventListener("change", e => { state.nLeagues = +e.target.value; store.set("pz.n", state.nLeagues); render(); updateStatusLine(); });
 
