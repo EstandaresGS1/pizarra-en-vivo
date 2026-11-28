@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f6b45">
+<meta name="description" content="Partidos del día de las mejores ligas de Europa con marcador en vivo, probabilidades por mercado y tiros por jugador.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,"Segoe UI",sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Pizarra en vivo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: barra de estado fija arriba, luego "lo más probable", luego partidos por liga; cada partido se abre en su ficha. */
+:root{
+  --bg:#f3f5f1; --panel:#ffffff; --ink:#18211b; --muted:#5d6b61; --line:#dde3dc;
+  --accent:#0f6b45; --accent-ink:#ffffff; --live:#d1342c; --warn:#a86400; --good:#1d7f4d; --chip:#e8eee7;
+  --bar-h:#0f6b45; --bar-d:#9aa79d; --bar-a:#2d5fa8;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#101512; --panel:#171e19; --ink:#e7ede8; --muted:#97a69b; --line:#2a342d;
+  --accent:#4fc08a; --accent-ink:#08130d; --live:#ff6b5e; --warn:#e2a23b; --good:#5fd197; --chip:#212a24;
+  --bar-h:#4fc08a; --bar-d:#66736a; --bar-a:#6f9fe8; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#101512; --panel:#171e19; --ink:#e7ede8; --muted:#97a69b; --line:#2a342d;
+  --accent:#4fc08a; --accent-ink:#08130d; --live:#ff6b5e; --warn:#e2a23b; --good:#5fd197; --chip:#212a24;
+  --bar-h:#4fc08a; --bar-d:#66736a; --bar-a:#6f9fe8; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1,h2,h3{font-family:var(--display);font-weight:700;letter-spacing:.01em;margin:0;text-wrap:balance}
+h1{font-size:2rem;line-height:1}
+h2{font-size:1.45rem}
+h3{font-size:1.15rem}
+.num{font-variant-numeric:tabular-nums}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:14px 10px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.brand{display:flex;flex-direction:column;gap:2px}
+.brand small{color:var(--muted);font-size:.8rem}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.controls label{display:flex;gap:6px;align-items:center;font-size:.85rem;color:var(--muted)}
+.controls select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:6px;padding:6px 12px;font-weight:600}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.btn:disabled{opacity:.55;cursor:default}
+.status{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--muted);flex-basis:100%}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
+.dot.on{background:var(--good);box-shadow:0 0 0 0 var(--good);animation:pulse 2s infinite}
+.dot.busy{background:var(--warn)}
+.dot.off{background:var(--live)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--good) 60%,transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion: reduce){.dot.on{animation:none}}
+.banner{border:1px solid var(--line);background:var(--panel);border-left:4px solid var(--warn);border-radius:6px;padding:10px 14px;font-size:.9rem}
+.banner[data-kind="error"]{border-left-color:var(--live)}
+.banner[data-kind="ok"]{border-left-color:var(--good)}
+.section{display:flex;flex-direction:column;gap:10px}
+.sec-head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between}
+.sec-head p{margin:0;color:var(--muted);font-size:.85rem}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--chip);border:1px solid transparent;border-radius:999px;padding:3px 10px;font-size:.8rem}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.tbl-wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.05em}
+tr:last-child td{border-bottom:0}
+td.r,th.r{text-align:right}
+.pct{font-weight:600}
+.pct.hi{color:var(--good)}
+.league{display:flex;flex-direction:column;gap:6px}
+.league h2{display:flex;gap:10px;align-items:baseline}
+.league h2 span{font-family:var(--body);font-size:.8rem;font-weight:500;color:var(--muted)}
+.match{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.match.live{border-color:color-mix(in srgb,var(--live) 55%,var(--line))}
+.row{display:grid;grid-template-columns:74px minmax(0,1fr) minmax(0,190px) 22px;gap:12px;align-items:center;padding:10px 12px;width:100%;background:none;border:0;text-align:left}
+.when{display:flex;flex-direction:column;gap:2px;font-size:.8rem;color:var(--muted)}
+.pill{display:inline-block;font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-radius:4px;padding:1px 6px;width:max-content}
+.pill.in{background:var(--live);color:#fff}
+.pill.post{background:var(--chip);color:var(--muted)}
+.pill.pre{background:var(--chip);color:var(--ink)}
+.teams{display:flex;flex-direction:column;gap:4px;min-width:0}
+.team{display:flex;align-items:center;gap:8px;min-width:0}
+.badge{flex:none;width:30px;height:20px;border-radius:3px;font-family:var(--display);font-weight:700;font-size:.72rem;display:grid;place-items:center;color:#fff;background:var(--muted)}
+.tname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.score{margin-left:auto;font-family:var(--display);font-size:1.25rem;font-weight:700;min-width:1.4ch;text-align:right}
+.mini{font-size:.75rem;color:var(--muted)}
+.probs{display:flex;flex-direction:column;gap:4px;min-width:0}
+.bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--chip)}
+.bar i{display:block;height:100%}
+.bar .h{background:var(--bar-h)}.bar .d{background:var(--bar-d)}.bar .a{background:var(--bar-a)}
+.plab{display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted)}
+.chev{color:var(--muted);transition:transform .15s}
+.match.open .chev{transform:rotate(90deg)}
+.detail{border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.grid2>*{min-width:0}
+.kv{display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;font-size:.85rem}
+.kv .h{font-weight:600;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.05em}
+.form{display:inline-flex;gap:2px}
+.form b{width:16px;height:16px;border-radius:3px;font-size:.65rem;display:grid;place-items:center;color:#fff}
+.form .W{background:var(--good)}.form .D{background:var(--bar-d)}.form .L{background:var(--live)}
+.note{color:var(--muted);font-size:.8rem;margin:0}
+.loading{color:var(--muted);font-size:.85rem}
+footer{color:var(--muted);font-size:.8rem;display:flex;flex-direction:column;gap:4px}
+footer p{margin:0;max-width:75ch}
+@media (max-width:640px){
+  .row{grid-template-columns:58px minmax(0,1fr) 18px}
+  .row .probs{grid-column:2 / 3}
+  .team .mini{display:none}
+  h1{font-size:1.6rem}
+}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Pizarra en vivo</h1>
+      <small>Top 5 de Europa · probabilidades, marcadores y tiros por jugador · hora de Bogotá</small>
+    </div>
+    <div class="controls">
+      <label for="sel-leagues">Ligas
+        <select id="sel-leagues"><option value="5" selected>Top 5</option><option value="10">Top 10</option></select>
+      </label>
+    </div>
+    <div class="status" id="status"><span class="dot" id="dot"></span><span id="status-text">Preparando…</span></div>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <section class="section" id="sec-top">
+    <div class="sec-head">
+      <h2>Lo más probable</h2>
+      <p>Mercados de 70 % o más en partidos que no han terminado. Si el partido va en juego, la probabilidad ya tiene en cuenta el marcador y el minuto.</p>
+    </div>
+    <div class="chips" id="top-filters"></div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Partido</th><th>Mercado</th><th class="r">Modelo</th><th class="r">Mercado</th><th>Estado</th></tr></thead>
+      <tbody id="top-body"></tbody>
+    </table></div>
+  </section>
+
+  <section class="section" id="sec-players">
+    <div class="sec-head">
+      <h2>Jugadores del día</h2>
+      <p>Tiros y tiros al arco por partido jugado en la liga, y la probabilidad de que lo repitan hoy.</p>
+    </div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Jugador</th><th>Partido</th><th class="r">Tiros/PJ</th><th class="r">Al arco/PJ</th><th class="r">≥1 al arco</th><th class="r">≥2 tiros</th><th class="r">Marca</th><th class="r">Hoy</th></tr></thead>
+      <tbody id="players-body"></tbody>
+    </table></div>
+  </section>
+
+  <section class="section" id="sec-matches">
+    <div class="sec-head"><h2>Partidos</h2><p id="matches-sub"></p></div>
+    <div id="leagues" class="section"></div>
+  </section>
+
+  <footer>
+    <p>Datos: marcadores, estadísticas, tabla, plantillas y cuotas publicadas por ESPN. La columna «Modelo» sale de un modelo de Poisson con los goles a favor y en contra de cada equipo en su liga, con ventaja de local. La columna «Mercado» es la probabilidad implícita en la cuota, sin el margen de la casa.</p>
+    <p>Córners, faltas y tarjetas salen del promedio de los últimos 10 partidos de liga de cada equipo, a favor y en contra, con un modelo de Poisson; en juego se suma lo que ya pasó. Las tarjetas cuentan amarillas y rojas por igual. El hándicap es de goles con línea .5 (−1.5 = gana por 2 o más).</p>
+    <p>Los tiros por jugador son promedios de la temporada de liga por partido jugado, entrando desde el banco incluido, así que los titulares fijos salen algo por debajo de lo real. Son tendencias de los datos, no garantías.</p>
+    <p>Los datos se actualizan solos cada 15 minutos y la app los vuelve a leer cada 2 minutos mientras está abierta.</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+const LEAGUES_5 = [
+  {code:"eng.1", name:"Premier League"}, {code:"esp.1", name:"LaLiga"}, {code:"ita.1", name:"Serie A"},
+  {code:"ger.1", name:"Bundesliga"}, {code:"fra.1", name:"Ligue 1"}
+];
+const LEAGUES_10 = LEAGUES_5.concat([
+  {code:"ned.1", name:"Eredivisie"}, {code:"por.1", name:"Primeira Liga"}, {code:"bel.1", name:"Pro League (Bélgica)"},
+  {code:"tur.1", name:"Süper Lig"}, {code:"sco.1", name:"Premiership (Escocia)"}
+]);
+const API = "https://site.api.espn.com/apis";
+const TZ = "America/Bogota";
+
+/* ---------- utilidades ---------- */
+const $ = id => document.getElementById(id);
+const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pct = p => (p == null || isNaN(p)) ? "–" : Math.round(p * 100) + " %";
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+};
+function ymd(offsetDays){
+  const d = new Date(Date.now() + offsetDays * 864e5);
+  const p = new Intl.DateTimeFormat("en-CA", {timeZone: TZ, year:"numeric", month:"2-digit", day:"2-digit"}).format(d);
+  return p.replace(/-/g, "");
+}
+const fmtTime = iso => new Intl.DateTimeFormat("es-CO", {timeZone: TZ, hour:"2-digit", minute:"2-digit", hour12:false}).format(new Date(iso));
+const fmtClock = ms => new Intl.DateTimeFormat("es-CO", {timeZone: TZ, hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false}).format(new Date(ms));
+
+/* ---------- modelo ---------- */
+const pois = (k, l) => { let p = Math.exp(-l); for (let i = 1; i <= k; i++) p *= l / i; return p; };
+function teamLambdas(m, st){
+  const H = st && st[m.home.id], A = st && st[m.away.id];
+  if (!H || !A || !H.gp || !A.gp) return {lh: 1.45, la: 1.15, fromTable: false};
+  let gf = 0, gp = 0; Object.values(st).forEach(t => { gf += t.gf; gp += t.gp; });
+  const avg = gp ? gf / gp : 1.35; const k = 3;
+  const att = t => ((t.gf + k * avg) / (t.gp + k)) / avg, def = t => ((t.ga + k * avg) / (t.gp + k)) / avg;
+  return {lh: avg * att(H) * def(A) * 1.12, la: avg * att(A) * def(H) * 0.9, fromTable: true};
+}
+function minuteOf(m){
+  if (m.state === "pre") return 0;
+  if (m.state === "post") return 95;
+  if (/HT|half/i.test(m.detail || "") && m.period === 1) return 45;
+  const n = parseInt(String(m.clock || "").replace(/[^\d+]/g, "").split("+")[0], 10);
+  return isNaN(n) ? (m.period >= 2 ? 60 : 20) : n;
+}
+function markets(m, st){
+  const {lh, la, fromTable} = teamLambdas(m, st);
+  const min = minuteOf(m); const rem = m.state === "post" ? 0 : Math.max(0.02, (95 - Math.min(min, 93)) / 95);
+  const ch = m.state === "pre" ? 0 : (parseInt(m.home.score, 10) || 0), ca = m.state === "pre" ? 0 : (parseInt(m.away.score, 10) || 0);
+  const N = 11, r = {"1":0,"X":0,"2":0, btts:0, hs:0, as:0, o15:0, o25:0, o35:0, hm15:0, hm25:0, hp15:0, am15:0, am25:0, ap15:0};
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const p = (rem ? pois(i, lh * rem) : (i === 0 ? 1 : 0)) * (rem ? pois(j, la * rem) : (j === 0 ? 1 : 0));
+    if (!p) continue;
+    const h = ch + i, a = ca + j, t = h + a;
+    if (h > a) r["1"] += p; else if (h === a) r["X"] += p; else r["2"] += p;
+    if (h > 0 && a > 0) r.btts += p; if (h > 0) r.hs += p; if (a > 0) r.as += p;
+    if (t > 1.5) r.o15 += p; if (t > 2.5) r.o25 += p; if (t > 3.5) r.o35 += p;
+    const d = h - a;
+    if (d >= 2) r.hm15 += p; if (d >= 3) r.hm25 += p; if (d >= -1) r.hp15 += p;
+    if (d <= -2) r.am15 += p; if (d <= -3) r.am25 += p; if (d <= 1) r.ap15 += p;
+  }
+  const hn = m.home.name, an = m.away.name;
+  const list = [
+    {k:"1", cat:"Resultado", label:"Gana " + hn, p:r["1"]},
+    {k:"X", cat:"Resultado", label:"Empate", p:r["X"]},
+    {k:"2", cat:"Resultado", label:"Gana " + an, p:r["2"]},
+    {k:"1X", cat:"Resultado", label:hn + " o empate", p:r["1"] + r["X"]},
+    {k:"X2", cat:"Resultado", label:an + " o empate", p:r["X"] + r["2"]},
+    {k:"btts", cat:"Ambos marcan", label:"Ambos marcan: sí", p:r.btts},
+    {k:"nobtts", cat:"Ambos marcan", label:"Ambos marcan: no", p:1 - r.btts},
+    {k:"hs", cat:"Equipo marca", label:hn + " marca", p:r.hs},
+    {k:"as", cat:"Equipo marca", label:an + " marca", p:r.as},
+    {k:"o15", cat:"Goles", label:"Más de 1.5 goles", p:r.o15},
+    {k:"o25", cat:"Goles", label:"Más de 2.5 goles", p:r.o25},
+    {k:"u25", cat:"Goles", label:"Menos de 2.5 goles", p:1 - r.o25},
+    {k:"o35", cat:"Goles", label:"Más de 3.5 goles", p:r.o35},
+    {k:"u35", cat:"Goles", label:"Menos de 3.5 goles", p:1 - r.o35},
+    {k:"hm15", cat:"Hándicap", label:hn + " −1.5", p:r.hm15},
+    {k:"hm25", cat:"Hándicap", label:hn + " −2.5", p:r.hm25},
+    {k:"hp15", cat:"Hándicap", label:hn + " +1.5", p:r.hp15},
+    {k:"am15", cat:"Hándicap", label:an + " −1.5", p:r.am15},
+    {k:"am25", cat:"Hándicap", label:an + " −2.5", p:r.am25},
+    {k:"ap15", cat:"Hándicap", label:an + " +1.5", p:r.ap15}
+  ];
+  const ex = extraMarkets(m, rem);
+  if (ex) list.push(...ex.list);
+  const bk = bookProbs(m);
+  list.forEach(x => { x.book = bk ? bk[x.k] : null; });
+  return {list, lh, la, fromTable, rem, ex};
+}
+/* córners, faltas y tarjetas: promedios de los últimos 10 partidos de liga + lo que va del partido */
+const poisCdf = (k, l) => { if (k < 0) return 0; let s = 0; for (let i = 0; i <= k; i++) s += pois(i, l); return Math.min(1, s); };
+const pOver = (line, cur, lam) => 1 - poisCdf(Math.floor(line) - cur, lam);
+function teamAvg(t){
+  if (!t || !t.n) return null;
+  return {n: t.n, cf: t.nc ? t.cf / t.nc : null, ca: t.nc ? t.ca / t.nc : null, ff: t.nf ? t.ff / t.nf : null, fa: t.nf ? t.fa / t.nf : null,
+    kf: (t.yf + t.rf) / t.n, ka: (t.ya + t.ra) / t.n, yf: t.yf / t.n, rf: t.rf / t.n};
+}
+function extraMarkets(m, rem){
+  const ts = state.teamStats[m.lg] || {}; const H = teamAvg(ts[m.home.id]), A = teamAvg(ts[m.away.id]);
+  if (!H || !A) return null;
+  const live = m.state !== "pre"; const num = v => live ? (parseFloat(v) || 0) : 0;
+  const hn = m.home.name, an = m.away.name, list = [], exp = {};
+  if (H.cf != null && A.cf != null) {
+    const lh = (H.cf + A.ca) / 2, la = (A.cf + H.ca) / 2; const cH = num(m.home.stats.corners), cA = num(m.away.stats.corners);
+    const LH = lh * rem, LA = la * rem, cur = cH + cA, L = LH + LA; exp.corners = [lh, la];
+    [7.5, 8.5, 9.5, 10.5, 11.5].forEach(x => list.push({k:"c" + x, cat:"Córners", label:"Más de " + x + " córners", p: pOver(x, cur, L)}));
+    list.push({k:"cu115", cat:"Córners", label:"Menos de 11.5 córners", p: 1 - pOver(11.5, cur, L)});
+    let pH = 0, pA = 0; for (let i = 0; i < 25; i++) for (let j = 0; j < 25; j++) { const p = pois(i, LH) * pois(j, LA); if (cH + i > cA + j) pH += p; else if (cH + i < cA + j) pA += p; }
+    list.push({k:"cmh", cat:"Córners", label:"Más córners: " + hn, p:pH}, {k:"cma", cat:"Córners", label:"Más córners: " + an, p:pA});
+  }
+  {
+    const lh = (H.kf + A.ka) / 2, la = (A.kf + H.ka) / 2; const kH = num(m.home.stats.yc) + num(m.home.stats.rc), kA = num(m.away.stats.yc) + num(m.away.stats.rc);
+    const LH = lh * rem, LA = la * rem, cur = kH + kA, L = LH + LA; exp.cards = [lh, la];
+    [2.5, 3.5, 4.5, 5.5].forEach(x => list.push({k:"k" + x, cat:"Tarjetas", label:"Más de " + x + " tarjetas", p: pOver(x, cur, L)}));
+    list.push({k:"ku55", cat:"Tarjetas", label:"Menos de 5.5 tarjetas", p: 1 - pOver(5.5, cur, L)});
+    const pHk = kH > 0 ? 1 : 1 - Math.exp(-LH), pAk = kA > 0 ? 1 : 1 - Math.exp(-LA);
+    list.push({k:"kboth", cat:"Tarjetas", label:"Ambos reciben tarjeta", p: pHk * pAk});
+  }
+  if (H.ff != null && A.ff != null) {
+    const lh = (H.ff + A.fa) / 2, la = (A.ff + H.fa) / 2; const cur = num(m.home.stats.fouls) + num(m.away.stats.fouls), L = (lh + la) * rem; exp.fouls = [lh, la];
+    [19.5, 21.5, 23.5, 25.5].forEach(x => list.push({k:"f" + x, cat:"Faltas", label:"Más de " + x + " faltas", p: pOver(x, cur, L)}));
+    list.push({k:"fu255", cat:"Faltas", label:"Menos de 25.5 faltas", p: 1 - pOver(25.5, cur, L)});
+  }
+  return {list, H, A, exp};
+}
+const amToProb = o => { const n = parseFloat(String(o || "").replace("+", "")); if (!n || isNaN(n)) return null; return n > 0 ? 100 / (n + 100) : -n / (-n + 100); };
+function bookProbs(m){
+  if (m.state !== "pre" || !m.odds) return null;
+  const o = m.odds, out = {};
+  const h = amToProb(o.h), d = amToProb(o.d), a = amToProb(o.a);
+  if (h && d && a) { const s = h + d + a; out["1"] = h / s; out["X"] = d / s; out["2"] = a / s; out["1X"] = out["1"] + out["X"]; out["X2"] = out["X"] + out["2"]; }
+  const ov = amToProb(o.over), un = amToProb(o.under);
+  if (ov && un && o.ou) { const s = ov + un; const key = String(o.ou).replace(".", "").replace(/^(\d)(\d)$/, "$1$2");
+    const map = {"15":["o15",null], "25":["o25","u25"], "35":["o35","u35"]}[key];
+    if (map) { out[map[0]] = ov / s; if (map[1]) out[map[1]] = un / s; } }
+  return out;
+}
+
+/* ---------- estado ---------- */
+const state = {
+  nLeagues: store.get("pz.n", 5), matches: {}, standings: {}, teamStats: {}, rosters: {}, summaries: {}, updated: {},
+  open: new Set(), topFilter: "Todos", loaded: false, error: null, slow: false
+};
+const leagues = () => state.nLeagues === 10 ? LEAGUES_10 : LEAGUES_5;
+const lgName = code => (LEAGUES_10.find(l => l.code === code) || {}).name || code;
+function findMatch(id){ for (const k in state.matches) { const m = state.matches[k].find(x => x.id === id); if (m) return m; } return null; }
+
+/* ---------- datos guardados (los escribe la actualización programada) ---------- */
+function ingest(doc){
+  const lg = doc.lg; if (!lg) return;
+  state.matches[lg] = Array.isArray(doc.matches) ? doc.matches : [];
+  state.standings[lg] = doc.standings || {};
+  state.teamStats[lg] = doc.teamStats || {};
+  state.updated[lg] = doc.updatedAt ? Date.parse(doc.updatedAt) : null;
+  state.date = doc.date;
+  Object.entries(doc.rosters || {}).forEach(([tid, rows]) => {
+    state.rosters[lg + ":" + tid] = (rows || []).map(r => ({id: String(r[0]), name: r[1], pos: r[2], apps: +r[3] || 0, subs: +r[4] || 0, shots: +r[5] || 0, sog: +r[6] || 0, goals: +r[7] || 0, inj: !!r[8]}));
+  });
+  Object.entries(doc.live || {}).forEach(([mid, pl]) => {
+    const players = {}; Object.entries(pl || {}).forEach(([pid, v]) => { players[pid] = {shots: +v[0] || 0, sog: +v[1] || 0, goals: +v[2] || 0}; });
+    state.summaries[mid] = {players};
+  });
+  state.matches[lg].forEach(m => { state["pl:" + m.id] = "ok"; });
+}
+async function connect(){
+  const load = async () => {
+    try {
+      const r = await fetch("data/ligas.json?t=" + Date.now(), {cache: "no-store"});
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json();
+      (j.ligas || []).forEach(ingest);
+      state.loaded = true; state.error = null;
+    } catch(e) {
+      if (!state.loaded) state.error = "No se pudieron cargar los datos. Revisa tu conexión.";
+    }
+    render(); updateStatusLine();
+  };
+  await load();
+  setInterval(() => { if (!document.hidden) load(); }, 120000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+}
+
+/* ---------- jugadores ---------- */
+function playerRows(m){
+  const out = [];
+  [["home", m.home], ["away", m.away]].forEach(([side, t]) => {
+    const r = state.rosters[m.lg + ":" + t.id]; if (!r) return;
+    const live = state.summaries[m.id] && state.summaries[m.id].players;
+    r.filter(p => p.pos !== "G" && p.apps >= 2 && p.shots > 0).forEach(p => {
+      const s = p.shots / p.apps, g = p.sog / p.apps, gl = p.goals / p.apps;
+      out.push({m, team: t, side, p, s, g, gl, p1sog: 1 - Math.exp(-g), p2s: 1 - Math.exp(-s) * (1 + s), pgoal: 1 - Math.exp(-gl), today: live ? live[p.id] : null});
+    });
+  });
+  return out.sort((a, b) => b.g - a.g || b.s - a.s);
+}
+function todayCell(x){
+  if (!x.today) return x.m.state === "pre" ? "–" : "no jugó";
+  return `${x.today.shots} tiros · ${x.today.sog} al arco${x.today.goals ? " · " + x.today.goals + " gol" : ""}`;
+}
+
+/* ---------- render ---------- */
+function setStatus(kind, text){ $("dot").className = "dot " + kind; $("status-text").textContent = text; }
+function updateStatusLine(){
+  if (state.error) { setStatus("off", state.error); return; }
+  if (!state.loaded) { setStatus("busy", state.slow ? "Los datos todavía no llegan. Revisa tu conexión." : "Cargando datos…"); return; }
+  const ts = leagues().map(l => state.updated[l.code]).filter(Boolean);
+  if (!ts.length) { setStatus("busy", "Todavía no hay datos guardados para hoy."); return; }
+  const last = Math.max(...ts), mins = Math.round((Date.now() - last) / 60000);
+  const today = ymd(0) === state.date;
+  const txt = "Datos de las " + fmtTime(new Date(last).toISOString()) + " (hace " + (mins < 1 ? "menos de 1" : mins) + " min)" + (today ? "" : " · son de otro día") + " · se actualiza sola";
+  setStatus(mins > 45 || !today ? "busy" : "on", txt);
+}
+setInterval(updateStatusLine, 15000);
+const badge = t => {
+  const ok = /^[0-9a-f]{6}$/i.test(t.color || ""); let st = "";
+  if (ok) { const n = parseInt(t.color, 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; const light = (0.299 * r + 0.587 * g + 0.114 * b) > 170;
+    st = ` style="background:#${t.color};color:${light ? "#111" : "#fff"};${light ? "box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)" : ""}"`; }
+  return `<span class="badge"${st}>${esc((t.abbr || "").slice(0, 3))}</span>`;
+};
+function stateCell(m){
+  if (m.state === "in") return `<span class="pill in">${esc(/HT/i.test(m.detail || "") ? "Descanso" : (m.clock || "En juego"))}</span>`;
+  if (m.state === "post") return `<span class="pill post">Final</span>`;
+  return `<span class="pill pre">${esc(fmtTime(m.date))}</span>`;
+}
+function formHtml(f){ return f ? `<span class="form">${f.slice(-5).split("").map(c => `<b class="${esc(c)}">${c === "W" ? "G" : c === "D" ? "E" : c === "L" ? "P" : esc(c)}</b>`).join("")}</span>` : "–"; }
+
+function render(){
+  const all = leagues().flatMap(l => state.matches[l.code] || []);
+  // filtros de "lo más probable"
+  const cats = ["Todos", "Resultado", "Goles", "Ambos marcan", "Equipo marca", "Hándicap", "Córners", "Tarjetas", "Faltas"];
+  $("top-filters").innerHTML = cats.map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${state.topFilter === c}">${esc(c)}</button>`).join("");
+  const top = [];
+  all.filter(m => m.state !== "post").forEach(m => {
+    const st = state.standings[m.lg]; const mk = markets(m, st);
+    mk.list.forEach(x => { if (x.p >= 0.7 && x.p < 0.995 && !(x.k === "1X" || x.k === "X2") && (state.topFilter === "Todos" || x.cat === state.topFilter)) top.push({m, x}); });
+  });
+  top.sort((a, b) => b.x.p - a.x.p);
+  $("top-body").innerHTML = top.length ? top.slice(0, 40).map(({m, x}) =>
+    `<tr><td>${esc(m.home.name)} – ${esc(m.away.name)} <span class="mini">${esc(lgName(m.lg))}</span></td><td>${esc(x.label)}</td>
+     <td class="r num pct hi">${pct(x.p)}</td><td class="r num">${x.book != null ? pct(x.book) : "–"}</td><td>${stateCell(m)}${m.state === "in" ? ` <span class="num">${esc(m.home.score)}-${esc(m.away.score)}</span>` : ""}</td></tr>`).join("")
+    : `<tr><td colspan="5" class="loading">${all.length ? "Ningún mercado llega al 70 % con este filtro." : emptyText()}</td></tr>`;
+
+  // jugadores del día
+  const prow = all.flatMap(m => playerRows(m)).filter(x => x.m.state !== "post");
+  prow.sort((a, b) => b.p1sog - a.p1sog);
+  $("players-body").innerHTML = prow.length ? prow.slice(0, 30).map(x =>
+    `<tr><td>${esc(x.p.name)}${x.p.inj ? ' <span class="mini" title="Aparece con lesión">(lesión)</span>' : ""} <span class="mini">${esc(x.team.name)}</span></td>
+     <td class="mini">${esc(x.m.home.abbr)}–${esc(x.m.away.abbr)} ${stateCell(x.m)}</td>
+     <td class="r num">${x.s.toFixed(2)}</td><td class="r num">${x.g.toFixed(2)}</td>
+     <td class="r num pct${x.p1sog >= 0.6 ? " hi" : ""}">${pct(x.p1sog)}</td><td class="r num pct${x.p2s >= 0.6 ? " hi" : ""}">${pct(x.p2s)}</td><td class="r num">${pct(x.pgoal)}</td>
+     <td class="mini">${todayCell(x)}</td></tr>`).join("")
+    : `<tr><td colspan="8" class="loading">${state.loaded ? "No hay jugadores con tiros registrados en los partidos que faltan." : "Cargando…"}</td></tr>`;
+
+  // partidos
+  const live = all.filter(m => m.state === "in").length;
+  $("matches-sub").textContent = `${all.length} partidos${live ? " · " + live + " en juego" : ""} · hoy`;
+  $("leagues").innerHTML = leagues().map(l => {
+    const ms = (state.matches[l.code] || []).slice().sort((a, b) => (a.state === "in" ? -1 : 0) - (b.state === "in" ? -1 : 0) || a.date.localeCompare(b.date));
+    const err = null;
+    if (!ms.length && !err) return state.matches[l.code] ? `<div class="league"><h2>${esc(l.name)} <span>sin partidos este día</span></h2></div>` : "";
+    return `<div class="league"><h2>${esc(l.name)} <span>${ms.length} partidos</span></h2>
+      ${err ? `<div class="banner" data-kind="error">${esc(err)}</div>` : ""}
+      ${ms.map(m => matchHtml(m)).join("")}</div>`;
+  }).join("") || `<p class="loading">${emptyText()}</p>`;
+}
+
+function emptyText(){
+  if (state.error) return state.error;
+  if (!state.loaded) return "Cargando partidos…";
+  return "No hay partidos de estas ligas hoy.";
+}
+function matchHtml(m){
+  const st = state.standings[m.lg]; const mk = markets(m, st); const g = k => mk.list.find(x => x.k === k);
+  const p1 = g("1").p, px = g("X").p, p2 = g("2").p; const open = state.open.has(m.id);
+  const stat = t => m.state === "pre" ? (st && st[t.id] ? `${st[t.id].rank}º · ${st[t.id].pts} pts` : "") :
+    [t.stats.shots != null ? t.stats.shots + " tiros" : null, t.stats.sog != null ? t.stats.sog + " al arco" : null, t.stats.poss != null ? t.stats.poss + "%" : null].filter(Boolean).join(" · ");
+  return `<article class="match${m.state === "in" ? " live" : ""}${open ? " open" : ""}">
+    <button type="button" class="row" data-open="${esc(m.id)}" aria-expanded="${open}">
+      <div class="when">${stateCell(m)}<span>${m.state === "pre" ? "" : esc(fmtTime(m.date))}</span></div>
+      <div class="teams">
+        <div class="team">${badge(m.home)}<span class="tname">${esc(m.home.name)}</span><span class="mini">${esc(stat(m.home))}</span><span class="score num">${m.state === "pre" ? "" : esc(m.home.score)}</span></div>
+        <div class="team">${badge(m.away)}<span class="tname">${esc(m.away.name)}</span><span class="mini">${esc(stat(m.away))}</span><span class="score num">${m.state === "pre" ? "" : esc(m.away.score)}</span></div>
+      </div>
+      <div class="probs" aria-label="Probabilidad de local, empate y visitante">
+        <div class="bar"><i class="h" style="width:${(p1 * 100).toFixed(1)}%"></i><i class="d" style="width:${(px * 100).toFixed(1)}%"></i><i class="a" style="width:${(p2 * 100).toFixed(1)}%"></i></div>
+        <div class="plab num"><span>1 ${pct(p1)}</span><span>X ${pct(px)}</span><span>2 ${pct(p2)}</span></div>
+      </div>
+      <span class="chev" aria-hidden="true">›</span>
+    </button>
+    ${open ? detailHtml(m, mk, st) : ""}
+  </article>`;
+}
+
+function avgBox(m, mk){
+  const ex = mk.ex; if (!ex) return `<div><h3>Córners, faltas y tarjetas</h3><p class="note">Sin historial de estos equipos todavía.</p></div>`;
+  const f = v => v == null ? "–" : v.toFixed(1), H = ex.H, A = ex.A, e = ex.exp;
+  const row = (l, a, b) => `<span>${l}</span><span>${a}</span><span>${b}</span>`;
+  return `<div><h3>Córners, faltas y tarjetas</h3><div class="kv num">
+      <span class="h">Por partido (últimos ${Math.min(H.n, A.n)})</span><span class="h">${esc(m.home.abbr)}</span><span class="h">${esc(m.away.abbr)}</span>
+      ${row("Córners a favor", f(H.cf), f(A.cf))}${row("Córners en contra", f(H.ca), f(A.ca))}
+      ${row("Faltas cometidas", f(H.ff), f(A.ff))}${row("Faltas recibidas", f(H.fa), f(A.fa))}
+      ${row("Amarillas", f(H.yf), f(A.yf))}${row("Rojas", H.rf.toFixed(2), A.rf.toFixed(2))}
+      ${e.corners ? row("Córners esperados hoy", f(e.corners[0]), f(e.corners[1])) : ""}
+      ${e.fouls ? row("Faltas esperadas hoy", f(e.fouls[0]), f(e.fouls[1])) : ""}
+      ${e.cards ? row("Tarjetas esperadas hoy", f(e.cards[0]), f(e.cards[1])) : ""}
+    </div></div>`;
+}
+function detailHtml(m, mk, st){
+  const H = st && st[m.home.id], A = st && st[m.away.id];
+  const tag = state["pl:" + m.id];
+  const rows = playerRows(m);
+  const liveStats = m.state !== "pre" ? `<div><h3>Estadísticas del partido</h3><div class="kv num">
+      <span class="h"></span><span class="h">${esc(m.home.abbr)}</span><span class="h">${esc(m.away.abbr)}</span>
+      ${[["Tiros","shots"],["Al arco","sog"],["Posesión %","poss"],["Córners","corners"],["Faltas","fouls"],["Amarillas","yc"],["Rojas","rc"]].map(([l, k]) => `<span>${l}</span><span>${esc(m.home.stats[k] ?? "–")}</span><span>${esc(m.away.stats[k] ?? "–")}</span>`).join("")}
+    </div></div>` : "";
+  const teamBox = `<div><h3>Equipos</h3><div class="kv num">
+      <span class="h"></span><span class="h">${esc(m.home.abbr)}</span><span class="h">${esc(m.away.abbr)}</span>
+      <span>Posición</span><span>${H ? H.rank + "º" : "–"}</span><span>${A ? A.rank + "º" : "–"}</span>
+      <span>Goles a favor / PJ</span><span>${H && H.gp ? (H.gf / H.gp).toFixed(2) : "–"}</span><span>${A && A.gp ? (A.gf / A.gp).toFixed(2) : "–"}</span>
+      <span>Goles en contra / PJ</span><span>${H && H.gp ? (H.ga / H.gp).toFixed(2) : "–"}</span><span>${A && A.gp ? (A.ga / A.gp).toFixed(2) : "–"}</span>
+      <span>Últimos 5</span><span>${formHtml(m.home.form)}</span><span>${formHtml(m.away.form)}</span>
+      <span>Goles esperados hoy</span><span>${mk.lh.toFixed(2)}</span><span>${mk.la.toFixed(2)}</span>
+    </div>${mk.fromTable ? "" : `<p class="note">Sin tabla de posiciones: el modelo usa promedios generales.</p>`}</div>`;
+  const mkt = `<div class="tbl-wrap"><table><thead><tr><th>Mercado</th><th class="r">Modelo</th><th class="r">Mercado</th></tr></thead><tbody>
+      ${mk.list.map(x => `<tr><td>${esc(x.label)}</td><td class="r num pct${x.p >= 0.7 ? " hi" : ""}">${pct(x.p)}</td><td class="r num">${x.book != null ? pct(x.book) : "–"}</td></tr>`).join("")}
+    </tbody></table></div>${m.state === "in" ? `<p class="note">En juego: probabilidad del resultado final con el marcador actual y el ${esc(m.clock || "")}.</p>` : ""}${m.odds && m.odds.prov && m.state === "pre" ? `<p class="note">Cuotas: ${esc(m.odds.prov)}.</p>` : ""}`;
+  let players;
+  if (!tag || tag === "loading") players = `<p class="loading">Cargando tiros por jugador…</p>`;
+  else if (tag.startsWith("err:")) players = `<p class="loading">${esc(tag.slice(4))} <button type="button" class="btn ghost" data-players="${esc(m.id)}">Reintentar</button></p>`;
+  else players = rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Jugador</th><th class="r">PJ</th><th class="r">Tiros/PJ</th><th class="r">Al arco/PJ</th><th class="r">≥1 al arco</th><th class="r">≥2 tiros</th><th class="r">Marca</th>${m.state !== "pre" ? "<th>Hoy</th>" : ""}</tr></thead><tbody>
+      ${rows.slice(0, 16).map(x => `<tr><td>${esc(x.p.name)} <span class="mini">${esc(x.team.abbr)}${x.p.inj ? " · lesión" : ""}</span></td><td class="r num">${x.p.apps}</td><td class="r num">${x.s.toFixed(2)}</td><td class="r num">${x.g.toFixed(2)}</td>
+        <td class="r num pct${x.p1sog >= 0.6 ? " hi" : ""}">${pct(x.p1sog)}</td><td class="r num pct${x.p2s >= 0.6 ? " hi" : ""}">${pct(x.p2s)}</td><td class="r num">${pct(x.pgoal)}</td>${m.state !== "pre" ? `<td class="mini">${todayCell(x)}</td>` : ""}</tr>`).join("")}
+    </tbody></table></div>` : `<p class="loading">ESPN no tiene tiros por jugador para estos equipos.</p>`;
+  return `<div class="detail">
+    <div class="grid2">${liveStats}${teamBox}${avgBox(m, mk)}</div>
+    <div class="grid2"><div><h3>Probabilidades</h3>${mkt}</div><div><h3>Tiros por jugador</h3>${players}</div></div>
+  </div>`;
+}
+
+/* ---------- eventos ---------- */
+document.addEventListener("click", e => {
+  const o = e.target.closest("[data-open]");
+  if (o) { const id = o.dataset.open; if (state.open.has(id)) state.open.delete(id); else state.open.add(id); render(); return; }
+  const c = e.target.closest("[data-cat]"); if (c) { state.topFilter = c.dataset.cat; render(); return; }
+});
+$("sel-leagues").value = String(state.nLeagues);
+$("sel-leagues").addEventListener("change", e => { state.nLeagues = +e.target.value; store.set("pz.n", state.nLeagues); render(); updateStatusLine(); });
+
+/* ---------- arranque ---------- */
+render(); updateStatusLine(); connect();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+
+</body>
+</html>
