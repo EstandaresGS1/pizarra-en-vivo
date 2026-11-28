@@ -734,7 +734,7 @@ $("sel-leagues").addEventListener("change", e => { state.nLeagues = +e.target.va
 
 /* ---------- arranque ---------- */
 render(); updateStatusLine(); connect();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).catch(() => {});
 </script>
 
 </body>
