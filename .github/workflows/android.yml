@@ -30,12 +30,19 @@ jobs:
           else
             echo "::warning::Faltan los secretos de firma: el .aab sale sin firmar y la Play Store no lo acepta."
           fi
-      - name: Armar .aab
+      - name: Armar .aab y .apk
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: gradle -p android :app:bundleRelease --no-daemon
+        run: |
+          gradle -p android :app:bundleRelease :app:assembleRelease --no-daemon
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/pizarra-en-vivo.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: pizarra-en-vivo-aab
           path: android/app/build/outputs/bundle/release/*.aab
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pizarra-en-vivo-apk
+          path: ${{ runner.temp }}/pizarra-en-vivo.apk
           retention-days: 30
