@@ -493,7 +493,7 @@ async function onUser(user){
     let opened = false;
     fb.unsub.push(ref.onSnapshot(d => {
       const ok = d.exists && d.data().aprobado === true;
-      if (ok && !opened) { opened = true; openData(); }
+      if (ok && !opened) { opened = true; fb.db.collection("admins").doc(user.uid).get().then(a => { fb.admin = a.exists; renderAcct(); }).catch(() => {}); openData(); }
       else if (!ok) { if (opened) { stopSubs(); onUser(user); return; } renderAcct(); gatePending(); }
     }, e => { fb.err = errText(e); gatePending(); }));
   } catch(e) { fb.err = errText(e); renderAcct(); gatePending(); }
