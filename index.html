@@ -166,7 +166,7 @@ footer p{margin:0;max-width:75ch}
   </section>
 
   <footer>
-    <p>Datos: marcadores, estadísticas, tabla, plantillas y cuotas publicadas por ESPN. La columna «Modelo» sale de un modelo de Poisson con los goles a favor y en contra de cada equipo en su liga, con ventaja de local. La columna «Mercado» es la probabilidad implícita en la cuota, sin el margen de la casa.</p>
+    <p>Datos: marcadores, estadísticas, tabla y plantillas de <span id="fuente">API-Football</span>. La columna «Modelo» sale de un modelo de Poisson con los goles a favor y en contra de cada equipo en su liga, con ventaja de local. La columna «Mercado», cuando aparece, es la probabilidad implícita en la cuota, sin el margen.</p>
     <p>Córners, faltas y tarjetas salen del promedio de los últimos 10 partidos de liga de cada equipo, a favor y en contra, con un modelo de Poisson; en juego se suma lo que ya pasó. Las tarjetas cuentan amarillas y rojas por igual. El hándicap es de goles con línea .5 (−1.5 = gana por 2 o más).</p>
     <p>Los tiros por jugador son promedios de la temporada de liga por partido jugado, entrando desde el banco incluido, así que los titulares fijos salen algo por debajo de lo real. Son tendencias de los datos, no garantías.</p>
     <p>Los datos se actualizan solos cada 15 minutos y la app los vuelve a leer cada 2 minutos mientras está abierta.</p>
@@ -184,7 +184,6 @@ const LEAGUES_10 = LEAGUES_5.concat([
   {code:"ned.1", name:"Eredivisie"}, {code:"por.1", name:"Primeira Liga"}, {code:"bel.1", name:"Pro League (Bélgica)"},
   {code:"tur.1", name:"Süper Lig"}, {code:"sco.1", name:"Premiership (Escocia)"}
 ]);
-const API = "https://site.api.espn.com/apis";
 const TZ = "America/Bogota";
 
 /* ---------- utilidades ---------- */
@@ -348,6 +347,7 @@ async function connect(){
       if (!r.ok) throw new Error("HTTP " + r.status);
       const j = await r.json();
       (j.ligas || []).forEach(ingest);
+      { const el = document.getElementById("fuente"); if (el) el.textContent = j.source || "ESPN"; }
       state.loaded = true; state.error = null;
     } catch(e) {
       if (!state.loaded) state.error = "No se pudieron cargar los datos. Revisa tu conexión.";

@@ -23,7 +23,16 @@ jobs:
         with:
           python-version: "3.12"
       - name: Leer datos
-        run: python3 scripts/actualizar_espn.py data
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+        run: |
+          if [ -n "$API_FOOTBALL_KEY" ]; then
+            echo "Fuente: API-Football"
+            python3 scripts/actualizar_apifootball.py data
+          else
+            echo "::warning::Falta el secreto API_FOOTBALL_KEY; se usa ESPN (no apto para publicar en la Play Store)."
+            python3 scripts/actualizar_espn.py data
+          fi
       - name: Guardar cambios
         run: |
           git config user.name "pizarra-bot"

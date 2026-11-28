@@ -22,5 +22,7 @@ GitHub puede retrasar unos minutos las ejecuciones programadas en horas de mucho
 
 ## Antes de publicar en la Play Store
 
-- **Fuente de datos:** el script usa la API pública de ESPN, que no es oficial y no está licenciada para un producto publicado. Cámbiala por una API con licencia (por ejemplo API-Football o Sportmonks). Solo hay que tocar `scripts/actualizar_espn.py`, que debe seguir escribiendo el mismo formato de `data/ligas.json`.
+- **Fuente de datos:** `scripts/actualizar_apifootball.py` usa API-Football (api-sports.io), con licencia. Se activa al guardar la clave como secreto `API_FOOTBALL_KEY` en **Settings → Secrets and variables → Actions**. Sin ese secreto el flujo usa `scripts/actualizar_espn.py`, que lee la API pública de ESPN: no es oficial ni sirve para publicar.
+- **Cupo:** el plan gratis de API-Football (100 consultas al día) no alcanza para 10 ligas cada 15 minutos. El plan Pro (7.500 al día) sí. La primera corrida completa el historial de córners, faltas y tarjetas poco a poco (máximo 120 partidos por corrida) y lo guarda en `data/af-cache/`.
+- **Cuotas:** con API-Football la app no muestra cuotas de casas de apuestas.
 - **Apuestas:** la app no enlaza casas de apuestas. Preséntala como app de estadísticas para que Google no la clasifique como app de apuestas.
