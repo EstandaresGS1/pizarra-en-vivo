@@ -1,9 +1,10 @@
 name: Actualizar datos
 
 on:
+  # El disparo principal es externo (cron-job.org cada 10 min, por la API de GitHub).
+  # Esta programación solo es respaldo: GitHub la retrasa o la salta con frecuencia.
   schedule:
-    - cron: "*/15 10-23 * * *"   # cada 15 min, 5 a. m. a 6:45 p. m. hora de Bogotá
-    - cron: "0 0-4 * * *"        # cada hora en la noche de Bogotá
+    - cron: "17 * * * *"
   workflow_dispatch: {}
 
 permissions:
