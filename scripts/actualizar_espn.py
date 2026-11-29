@@ -10,7 +10,11 @@ LEAGUES = [("eng.1", "Premier League"), ("esp.1", "LaLiga"), ("ita.1", "Serie A"
            ("tur.1", "Süper Lig"), ("sco.1", "Premiership (Escocia)")]
 OUT = sys.argv[1] if len(sys.argv) > 1 else "pizarra-datos"
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "historial")
-TODAY = (datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(hours=5)).strftime("%Y%m%d")  # hora de Bogotá
+_NOW = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(hours=5)  # hora de Bogotá
+TODAY = _NOW.strftime("%Y%m%d")
+DIAS = int(os.environ.get("PIZARRA_DIAS", "3"))  # hoy y los días siguientes
+DAYS = [(_NOW + datetime.timedelta(days=i)).strftime("%Y%m%d") for i in range(DIAS)]
+ROSTER_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "plantillas")
 
 
 def get(url):
@@ -164,10 +168,33 @@ def team_stats(rows, tid, n=10):
     return acc
 
 
+def roster(lg, t, fresh):
+    """Plantilla del equipo; se pide de nuevo una vez al día o si juega hoy."""
+    f = os.path.join(ROSTER_CACHE, lg, t + ".json")
+    if not fresh and os.path.exists(f):
+        try:
+            with open(f) as fh:
+                c = json.load(fh)
+            if c.get("day") == TODAY:
+                return c["rows"]
+        except Exception:  # noqa
+            pass
+    rows = c_roster(get(f"{API}/site/v2/sports/soccer/{lg}/teams/{t}/roster"))
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    with open(f, "w") as fh:
+        json.dump({"day": TODAY, "rows": rows}, fh, separators=(",", ":"))
+    return rows
+
+
 def league(lg, name):
     sb = get(f"{API}/site/v2/sports/soccer/{lg}/scoreboard?dates={TODAY}")
     matches = c_scoreboard(sb, lg)
-    doc = {"lg": lg, "name": name, "date": TODAY, "updatedAt": datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds") + "Z",
+    seen = {m["id"] for m in matches}
+    for d in DAYS[1:]:
+        for m in c_scoreboard(get(f"{API}/site/v2/sports/soccer/{lg}/scoreboard?dates={d}"), lg):
+            if m["id"] not in seen:
+                seen.add(m["id"]); matches.append(m)
+    doc = {"lg": lg, "name": name, "date": TODAY, "days": DAYS, "updatedAt": datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds") + "Z",
            "matches": matches, "standings": {}, "rosters": {}, "live": {}}
     if not matches:
         return doc
@@ -181,9 +208,9 @@ def league(lg, name):
         print(f"{lg}: historial no disponible ({e})")
         doc["teamStats"] = {}
     teams = {m[s]["id"] for m in matches for s in ("home", "away") if m["state"] != "post"}
+    playing = {m[s]["id"] for m in matches for s in ("home", "away") if m["state"] == "in"}
     with cf.ThreadPoolExecutor(6) as ex:
-        ros = dict(zip(teams, ex.map(lambda t: c_roster(get(f"{API}/site/v2/sports/soccer/{lg}/teams/{t}/roster")), teams)))
-        doc["rosters"] = ros
+        doc["rosters"] = dict(zip(teams, ex.map(lambda t: roster(lg, t, t in playing), teams)))
         played = [m["id"] for m in matches if m["state"] != "pre"]
         doc["live"] = dict(zip(played, ex.map(lambda i: c_summary(get(f"{API}/site/v2/sports/soccer/{lg}/summary?event={i}")), played)))
     return doc

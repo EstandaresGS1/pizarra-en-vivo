@@ -173,6 +173,7 @@ footer p{margin:0;max-width:75ch}
       <button type="button" class="chip fav" id="f-fav" aria-pressed="false">★ Mis equipos</button>
       <button type="button" class="chip clear" id="f-clear" hidden>Quitar filtros</button>
     </div>
+    <div class="frow"><span class="lab">Fecha</span><div class="chips" id="f-date"></div></div>
     <div class="frow"><span class="lab">Estado</span><div class="chips" id="f-state"></div></div>
     <div class="frow"><span class="lab">Liga</span><div class="chips" id="f-league"></div></div>
   </section>
@@ -361,7 +362,7 @@ function bookProbs(m){
 /* ---------- estado ---------- */
 const state = {
   nLeagues: store.get("pz.n", 5), matches: {}, standings: {}, teamStats: {}, rosters: {}, summaries: {}, updated: {},
-  open: new Set(), topFilter: "Todos", fState: store.get("pz.fs", "all"), fLeague: store.get("pz.fl", "all"), fFav: store.get("pz.ff", false), q: "",
+  open: new Set(), topFilter: "Todos", fState: store.get("pz.fs", "all"), fDate: store.get("pz.fd", "0"), fLeague: store.get("pz.fl", "all"), fFav: store.get("pz.ff", false), q: "",
   fav: new Set(store.get("pz.fav", [])), badLogo: new Set(), loaded: false, error: null, slow: false
 };
 const leagues = () => state.nLeagues === 10 ? LEAGUES_10 : LEAGUES_5;
@@ -369,8 +370,13 @@ const leagues = () => state.nLeagues === 10 ? LEAGUES_10 : LEAGUES_5;
 const favKey = (m, t) => m.lg + ":" + t.id;
 const isFav = (m, t) => state.fav.has(favKey(m, t));
 const norm = v => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const dayOf = m => new Intl.DateTimeFormat("en-CA", {timeZone: TZ, year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date(m.date)).replace(/-/g, "");
+const wd = off => { const t = new Intl.DateTimeFormat("es-CO", {timeZone: TZ, weekday:"short", day:"numeric"}).format(new Date(Date.now() + off * 864e5)).replace(".", ""); return t.charAt(0).toUpperCase() + t.slice(1); };
+const DATES = () => [["0", "Hoy"], ["1", "Mañana"], ["2", wd(2)], ["3d", "Próximos 3 días"]];
+const dateOk = (m, k) => k === "3d" ? dayOf(m) >= ymd(0) && dayOf(m) <= ymd(2) : dayOf(m) === ymd(+k);
 const STATES = [["all", "Todos"], ["in", "En vivo"], ["pre", "Por jugar"], ["post", "Terminados"]];
 function passes(m, skip){
+  if (skip !== "date" && !dateOk(m, state.fDate)) return false;
   if (skip !== "state" && state.fState !== "all" && m.state !== state.fState) return false;
   if (skip !== "league" && state.fLeague !== "all" && m.lg !== state.fLeague) return false;
   if (state.fFav && !isFav(m, m.home) && !isFav(m, m.away)) return false;
@@ -380,6 +386,8 @@ function passes(m, skip){
 function saveFav(){ store.set("pz.fav", [...state.fav]); if (window.onFavChange) window.onFavChange([...state.fav]); }
 function renderFilters(raw){
   if (!leagues().some(l => l.code === state.fLeague)) state.fLeague = "all";
+  $("f-date").innerHTML = DATES().map(([k, l]) => { const n = raw.filter(m => passes(m, "date") && dateOk(m, k)).length;
+    return `<button type="button" class="chip" data-fd="${k}" aria-pressed="${state.fDate === k}">${esc(l)}<span class="n">${n}</span></button>`; }).join("");
   $("f-state").innerHTML = STATES.map(([k, l]) => { const n = raw.filter(m => passes(m, "state") && (k === "all" || m.state === k)).length;
     return `<button type="button" class="chip" data-fs="${k}" aria-pressed="${state.fState === k}">${esc(l)}<span class="n">${n}</span></button>`; }).join("");
   const ls = [{code: "all", name: "Todas"}].concat(leagues());
@@ -387,7 +395,7 @@ function renderFilters(raw){
     return (l.code === "all" || n || state.fLeague === l.code) ? `<button type="button" class="chip" data-fl="${l.code}" aria-pressed="${state.fLeague === l.code}">${esc(l.name)}<span class="n">${n}</span></button>` : ""; }).join("");
   $("f-fav").setAttribute("aria-pressed", String(state.fFav));
   $("f-fav").textContent = "★ Mis equipos" + (state.fav.size ? " (" + state.fav.size + ")" : "");
-  $("f-clear").hidden = !(state.fState !== "all" || state.fLeague !== "all" || state.fFav || state.q);
+  $("f-clear").hidden = !(state.fDate !== "0" || state.fState !== "all" || state.fLeague !== "all" || state.fFav || state.q);
 }
 const lgName = code => (LEAGUES_10.find(l => l.code === code) || {}).name || code;
 function findMatch(id){ for (const k in state.matches) { const m = state.matches[k].find(x => x.id === id); if (m) return m; } return null; }
@@ -580,10 +588,12 @@ const badge = t => {
     st = ` style="background:#${t.color};color:${light ? "#111" : "#fff"};${light ? "box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)" : ""}"`; }
   return `<span class="badge"${st}>${esc((t.abbr || "").slice(0, 3))}</span>`;
 };
-function stateCell(m){
+function dayLabel(m){ const d = dayOf(m); return d === ymd(0) ? "" : d === ymd(1) ? "Mañana" : d === ymd(2) ? wd(2) : d.slice(6) + "/" + d.slice(4, 6); }
+function stateCell(m, compact){
   if (m.state === "in") return `<span class="pill in">${esc(/HT/i.test(m.detail || "") ? "Descanso" : (m.clock || "En juego"))}</span>`;
   if (m.state === "post") return `<span class="pill post">Final</span>`;
-  return `<span class="pill pre">${esc(fmtTime(m.date))}</span>`;
+  const dl = compact ? "" : dayLabel(m);
+  return `<span class="pill pre">${dl ? esc(dl + " ") : ""}${esc(fmtTime(m.date))}</span>`;
 }
 function formHtml(f){ return f ? `<span class="form">${f.slice(-5).split("").map(c => `<b class="${esc(c)}">${c === "W" ? "G" : c === "D" ? "E" : c === "L" ? "P" : esc(c)}</b>`).join("")}</span>` : "–"; }
 
@@ -618,13 +628,14 @@ function render(){
 
   // partidos
   const live = all.filter(m => m.state === "in").length;
-  const filtered = all.length !== raw.length;
-  $("matches-sub").textContent = `${all.length}${filtered ? " de " + raw.length : ""} partidos${live ? " · " + live + " en juego" : ""} · hoy`;
+  const base = raw.filter(m => dateOk(m, state.fDate)).length, filtered = all.length !== base;
+  const dl = (DATES().find(d => d[0] === state.fDate) || [0, "Hoy"])[1].toLowerCase();
+  $("matches-sub").textContent = `${all.length}${filtered ? " de " + base : ""} partidos${live ? " · " + live + " en juego" : ""} · ${dl}`;
   const favFirst = m => (isFav(m, m.home) || isFav(m, m.away)) ? -1 : 0;
   $("leagues").innerHTML = leagues().map(l => {
     const ms = all.filter(m => m.lg === l.code).sort((a, b) => favFirst(a) - favFirst(b) || (a.state === "in" ? -1 : 0) - (b.state === "in" ? -1 : 0) || a.date.localeCompare(b.date));
     const err = null;
-    if (filtered && !ms.length) return "";
+    if ((filtered || state.fDate !== "0") && !ms.length) return "";
     if (!ms.length && !err) return state.matches[l.code] ? `<div class="league"><h2>${esc(l.name)} <span>sin partidos este día</span></h2></div>` : "";
     return `<div class="league"><h2>${esc(l.name)} <span>${ms.length} partidos</span></h2>
       ${err ? `<div class="banner" data-kind="error">${esc(err)}</div>` : ""}
@@ -636,7 +647,7 @@ function emptyText(){
   if (state.error) return state.error;
   if (!state.loaded) return "Cargando partidos…";
   if (leagues().some(l => (state.matches[l.code] || []).length)) return state.fFav && !state.fav.size ? "Todavía no sigues equipos. Abre un partido y toca ★ Seguir." : "Ningún partido coincide con los filtros.";
-  return "No hay partidos de estas ligas hoy.";
+  return "No hay partidos de estas ligas en esa fecha.";
 }
 function matchHtml(m){
   const st = state.standings[m.lg]; const mk = markets(m, st); const g = k => mk.list.find(x => x.k === k);
@@ -645,7 +656,7 @@ function matchHtml(m){
     [t.stats.shots != null ? t.stats.shots + " tiros" : null, t.stats.sog != null ? t.stats.sog + " al arco" : null, t.stats.poss != null ? t.stats.poss + "%" : null].filter(Boolean).join(" · ");
   return `<article class="match${m.state === "in" ? " live" : ""}${open ? " open" : ""}">
     <button type="button" class="row" data-open="${esc(m.id)}" aria-expanded="${open}">
-      <div class="when">${stateCell(m)}<span>${m.state === "pre" ? "" : esc(fmtTime(m.date))}</span></div>
+      <div class="when">${stateCell(m, true)}<span>${m.state === "pre" ? esc(dayLabel(m)) : esc(fmtTime(m.date))}</span></div>
       <div class="teams">
         <div class="team">${badge(m.home)}<span class="tname">${esc(m.home.name)}</span>${isFav(m, m.home) ? '<span class="is-fav" title="Sigues este equipo">★</span>' : ""}<span class="mini">${esc(stat(m.home))}</span><span class="score num">${m.state === "pre" ? "" : esc(m.home.score)}</span></div>
         <div class="team">${badge(m.away)}<span class="tname">${esc(m.away.name)}</span>${isFav(m, m.away) ? '<span class="is-fav" title="Sigues este equipo">★</span>' : ""}<span class="mini">${esc(stat(m.away))}</span><span class="score num">${m.state === "pre" ? "" : esc(m.away.score)}</span></div>
@@ -715,9 +726,10 @@ document.addEventListener("click", e => {
   const c = e.target.closest("[data-cat]"); if (c) { state.topFilter = c.dataset.cat; render(); return; }
   const fs = e.target.closest("[data-fs]"); if (fs) { state.fState = fs.dataset.fs; store.set("pz.fs", state.fState); render(); return; }
   const fl = e.target.closest("[data-fl]"); if (fl) { state.fLeague = fl.dataset.fl; store.set("pz.fl", state.fLeague); render(); return; }
+  const fd = e.target.closest("[data-fd]"); if (fd) { state.fDate = fd.dataset.fd; store.set("pz.fd", state.fDate); render(); return; }
   const fv = e.target.closest("[data-fav]"); if (fv) { const k = fv.dataset.fav; if (state.fav.has(k)) state.fav.delete(k); else state.fav.add(k); saveFav(); render(); return; }
   if (e.target.closest("#f-fav")) { state.fFav = !state.fFav; store.set("pz.ff", state.fFav); render(); return; }
-  if (e.target.closest("#f-clear")) { state.fState = "all"; state.fLeague = "all"; state.fFav = false; state.q = ""; $("q").value = "";
+  if (e.target.closest("#f-clear")) { state.fDate = "0"; store.set("pz.fd", "0"); state.fState = "all"; state.fLeague = "all"; state.fFav = false; state.q = ""; $("q").value = "";
     ["pz.fs", "pz.fl", "pz.ff"].forEach((k, i) => store.set(k, ["all", "all", false][i])); render(); return; }
 });
 let qT; $("q").addEventListener("input", e => { clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value.trim(); render(); }, 150); });
