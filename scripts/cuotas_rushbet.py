@@ -33,7 +33,7 @@ KAMBI = {"eng.1": ("england", ["premier league"]), "esp.1": ("spain", ["la liga"
          "ger.1": ("germany", ["bundesliga"]), "fra.1": ("france", ["ligue 1"]), "ned.1": ("netherlands", ["eredivisie"]),
          "por.1": ("portugal", ["liga portugal", "primeira liga", "liga portugal betclic"]),
          "bel.1": ("belgium", ["pro league", "jupiler pro league", "first division a", "jupiler league"]),
-         "tur.1": ("turkey", ["super lig", "süper lig", "superliga"]), "sco.1": ("scotland", ["premiership"])}
+         "tur.1": ("turkey", ["super lig", "süper lig", "superliga"]), "sco.1": ("scotland", ["premiership", "scottish premiership"])}
 LIGAS = list(KAMBI)
 HOST = None  # el primero que responda
 
@@ -215,11 +215,11 @@ def league_paths():
         c = countries.get(country)
         if not c:
             continue
-        for sub in c.get("groups") or []:
-            nm = (sub.get("englishName") or "").lower()
-            if nm in names and "women" not in nm:
-                out[lg] = f"{country}/{sub['termKey']}"
-                break
+        subs = [(s_.get("englishName") or "").lower() for s_ in c.get("groups") or []]
+        ok = [i for i, nm in enumerate(subs) if nm in names]
+        ok = ok or [i for i, nm in enumerate(subs) if any(n in nm for n in names) and not any(x in nm for x in ("women", "(w)", "u2", "u1", "cup", "2", "championship"))]
+        if ok:
+            out[lg] = f"{country}/{(c.get('groups') or [])[ok[0]]['termKey']}"
     return out
 
 
