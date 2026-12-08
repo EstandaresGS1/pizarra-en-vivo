@@ -12,7 +12,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "pizarra-datos"
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "historial")
 _NOW = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(hours=5)  # hora de Bogotá
 TODAY = _NOW.strftime("%Y%m%d")
-DIAS = int(os.environ.get("PIZARRA_DIAS", "3"))  # hoy y los días siguientes
+DIAS = int(os.environ.get("PIZARRA_DIAS", "5"))  # hoy y los días siguientes
 DAYS = [(_NOW + datetime.timedelta(days=i)).strftime("%Y%m%d") for i in range(DIAS)]
 ROSTER_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "plantillas")
 
