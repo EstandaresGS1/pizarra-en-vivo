@@ -10,19 +10,16 @@ jobs:
     steps:
       - run: |
           P="lang=en_GB&market=CO&client_id=2&channel_id=1&ncid=1&useCombined=true"
-          for H in eu-offering-api.kambicdn.com eu1.offering-api.kambicdn.com us1.offering-api.kambicdn.com eu.offering-api.kambicdn.com us-offering-api.kambicdn.com; do
-            for O in rsico rsicol rsico2 rsi; do
-              for PATH_ in "group.json" "listView/football.json" "listView/football/spain/laliga/all/matches.json" "listView/football/spain/la_liga/all/matches.json"; do
-                U="https://$H/offering/v2018/$O/$PATH_?$P"
-                R=$(curl -s -m 15 -o /tmp/b -w "%{http_code} %{size_download}" -H "User-Agent: Mozilla/5.0" "$U" || echo "ERR")
-                echo "$R  $H $O $PATH_  :: $(head -c 160 /tmp/b 2>/dev/null | tr '\n' ' ')"
-              done
-            done
-          done
-      - run: |
-          curl -s -m 20 -A "Mozilla/5.0" https://www.rushbet.co/ -o /tmp/r.html -w "%{http_code} %{size_download}\n" || true
-          grep -oE "kambi[a-zA-Z0-9./_-]*|offering[a-zA-Z0-9./_-]*|\"(customer|offering)\"[^,]{0,40}|rsi[a-z]{1,6}" /tmp/r.html | sort | uniq -c | sort -rn | head -40 || true
-          for js in $(grep -oE 'src="[^"]+\.js[^"]*"' /tmp/r.html | cut -d'"' -f2 | head -15); do
-            case "$js" in http*) u="$js";; //*) u="https:$js";; *) u="https://www.rushbet.co$js";; esac
-            curl -s -m 15 -A "Mozilla/5.0" "$u" | grep -oE "kambicdn[a-zA-Z0-9./_-]*|offering[\"': ]{1,4}[\"'][a-z0-9]{3,10}[\"']|customer[\"': ]{1,4}[\"'][a-z0-9]{3,10}[\"']" | sort -u | head -10 && echo "  ^ $u"
-          done
+          curl -s -m 20 -A "Mozilla/5.0" "https://us1.offering-api.kambicdn.com/offering/v2018/rsico/betoffer/event/1028209148.json?$P" -o /tmp/bo.json -w "%{http_code} %{size_download}\n"
+          python3 - <<'EOF'
+          import json, collections
+          j = json.load(open("/tmp/bo.json"))
+          seen = collections.OrderedDict()
+          for bo in j.get("betOffers", []):
+              c = bo["criterion"].get("englishLabel"); t = bo.get("betOfferType", {}).get("englishName")
+              outs = [(o.get("type"), o.get("englishLabel") or o.get("label"), o.get("line"), o.get("odds")) for o in bo.get("outcomes", [])]
+              seen.setdefault((c, t), []).extend(outs)
+          for (c, t), outs in seen.items():
+              print(repr(c), "|", t, "|", outs[:6])
+          print("events:", [(e.get("homeName"), e.get("awayName"), e.get("start"), [p.get("englishName") for p in e.get("path", [])]) for e in j.get("events", [])])
+          EOF
