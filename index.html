@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f6b45">
-<meta name="description" content="Partidos del día de las mejores ligas de Europa con marcador en vivo, probabilidades por mercado y tiros por jugador.">
+<meta name="description" content="Partidos del día de las mejores ligas de Europa, la Champions, la Europa League, la Conference y el fútbol colombiano con marcador en vivo, probabilidades por mercado y tiros por jugador.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -262,6 +262,12 @@ const LEAGUES_10 = LEAGUES_5.concat([
   {code:"ned.1", name:"Eredivisie"}, {code:"por.1", name:"Primeira Liga"}, {code:"bel.1", name:"Pro League (Bélgica)"},
   {code:"tur.1", name:"Süper Lig"}, {code:"sco.1", name:"Premiership (Escocia)"}
 ]);
+/* copas europeas y fútbol colombiano: se muestran siempre, con Top 5 o Top 10 */
+const LEAGUES_EXTRA = [
+  {code:"uefa.champions", name:"Champions League"}, {code:"uefa.europa", name:"Europa League"},
+  {code:"uefa.europa.conf", name:"Conference League"}, {code:"col.1", name:"Liga BetPlay (Colombia)"}
+];
+const LEAGUES_ALL = LEAGUES_EXTRA.concat(LEAGUES_10);
 const TZ = "America/Bogota";
 
 /* ---------- utilidades ---------- */
@@ -398,7 +404,7 @@ const state = {
   open: new Set(), topFilter: "Todos", fState: store.get("pz.fs", "all"), fDate: store.get("pz.fd", "0"), fLeague: store.get("pz.fl", "all"), fFav: store.get("pz.ff", false), q: "",
   fav: new Set(store.get("pz.fav", [])), badLogo: new Set(), loaded: false, error: null, slow: false
 };
-const leagues = () => state.nLeagues === 10 ? LEAGUES_10 : LEAGUES_5;
+const leagues = () => LEAGUES_EXTRA.concat(state.nLeagues === 10 ? LEAGUES_10 : LEAGUES_5);
 /* ---------- filtros y favoritos ---------- */
 const favKey = (m, t) => m.lg + ":" + t.id;
 const isFav = (m, t) => state.fav.has(favKey(m, t));
@@ -430,7 +436,7 @@ function renderFilters(raw){
   $("f-fav").textContent = "★ Mis equipos" + (state.fav.size ? " (" + state.fav.size + ")" : "");
   $("f-clear").hidden = !(state.fDate !== "0" || state.fState !== "all" || state.fLeague !== "all" || state.fFav || state.q);
 }
-const lgName = code => (LEAGUES_10.find(l => l.code === code) || {}).name || code;
+const lgName = code => (LEAGUES_ALL.find(l => l.code === code) || {}).name || code;
 function findMatch(id){ for (const k in state.matches) { const m = state.matches[k].find(x => x.id === id); if (m) return m; } return null; }
 
 /* ---------- datos guardados (los escribe la actualización programada) ---------- */

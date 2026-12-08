@@ -6,7 +6,8 @@ import firebase_admin
 from firebase_admin import credentials, firestore, auth
 
 DATA = sys.argv[1] if len(sys.argv) > 1 else "data"
-LIGAS = ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "ned.1", "por.1", "bel.1", "tur.1", "sco.1"]
+LIGAS = ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "ned.1", "por.1", "bel.1", "tur.1", "sco.1",
+         "uefa.champions", "uefa.europa", "uefa.europa.conf", "col.1"]
 
 firebase_admin.initialize_app(credentials.Certificate(json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])))
 db = firestore.client()

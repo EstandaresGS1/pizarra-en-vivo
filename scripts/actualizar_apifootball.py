@@ -13,12 +13,19 @@ KEY = os.environ.get("API_FOOTBALL_KEY", "").strip()
 # código usado por la app -> (id de liga en API-Football, nombre)
 LEAGUES = [("eng.1", 39, "Premier League"), ("esp.1", 140, "LaLiga"), ("ita.1", 135, "Serie A"), ("ger.1", 78, "Bundesliga"),
            ("fra.1", 61, "Ligue 1"), ("ned.1", 88, "Eredivisie"), ("por.1", 94, "Primeira Liga"), ("bel.1", 144, "Pro League (Bélgica)"),
-           ("tur.1", 203, "Süper Lig"), ("sco.1", 179, "Premiership (Escocia)")]
+           ("tur.1", 203, "Süper Lig"), ("sco.1", 179, "Premiership (Escocia)"),
+           ("uefa.champions", 2, "Champions League"), ("uefa.europa", 3, "Europa League"), ("uefa.europa.conf", 848, "Conference League"),
+           ("col.1", 239, "Liga BetPlay (Colombia)")]
+CALENDAR_YEAR = {"col.1"}  # temporadas de enero a diciembre
 OUT = sys.argv[1] if len(sys.argv) > 1 else "data"
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "af-cache")
 NOW_BOG = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(hours=5)  # hora de Bogotá
 TODAY = NOW_BOG.strftime("%Y-%m-%d")
 SEASON = NOW_BOG.year if NOW_BOG.month >= 7 else NOW_BOG.year - 1
+
+
+def season(lg):
+    return NOW_BOG.year if lg in CALENDAR_YEAR else SEASON
 RESERVE = int(os.environ.get("AF_RESERVA", "300"))        # consultas diarias que se dejan libres
 BACKFILL = int(os.environ.get("AF_RELLENO_MAX", "120"))   # máx. partidos viejos a completar por corrida
 
@@ -143,9 +150,9 @@ def c_standings(j):
         for group in (lgr.get("league") or {}).get("standings") or []:
             for e in group:
                 tid = str(e["team"]["id"])
-                if tid in out:
-                    continue
                 a = e.get("all") or {}; g = a.get("goals") or {}
+                if tid in out and out[tid]["gp"] >= (a.get("played") or 0):
+                    continue  # varias tablas (p. ej. Colombia): se queda la de más partidos
                 out[tid] = {"gp": a.get("played") or 0, "gf": g.get("for") or 0, "ga": g.get("against") or 0,
                             "pts": e.get("points"), "rank": e.get("rank"), "form": (e.get("form") or "")[-5:]}
     return out
@@ -178,7 +185,7 @@ def roster(lg, lid, tid):
         return c["rows"]
     rows, page, total = [], 1, 1
     while page <= total and page <= 4:
-        j = get("players", team=tid, season=SEASON, league=lid, page=page)
+        j = get("players", team=tid, season=season(lg), league=lid, page=page)
         rows += c_roster_page(j, tid, lid)
         total = (j.get("paging") or {}).get("total") or 1
         page += 1
@@ -192,7 +199,7 @@ def season_fixtures(lg, lid):
     c = rjson(f)
     if c and (c.get("day") == TODAY or not spare()):
         return c["fx"]
-    j = get("fixtures", league=lid, season=SEASON)
+    j = get("fixtures", league=lid, season=season(lg))
     fx = [{"id": str(x["fixture"]["id"]), "date": x["fixture"]["date"], "short": x["fixture"]["status"]["short"],
            "h": str(x["teams"]["home"]["id"]), "a": str(x["teams"]["away"]["id"]),
            "hg": (x.get("goals") or {}).get("home"), "ag": (x.get("goals") or {}).get("away")} for x in j.get("response") or []]
@@ -278,7 +285,7 @@ def league(lg, lid, name, fixtures):
     if c and (c.get("day") == TODAY and c.get("n") == len(done_today) or not spare()):
         doc["standings"] = c["st"]
     else:
-        doc["standings"] = c_standings(get("standings", league=lid, season=SEASON))
+        doc["standings"] = c_standings(get("standings", league=lid, season=season(lg)))
         wjson(sp, {"day": TODAY, "n": len(done_today), "st": doc["standings"]})
     for m in doc["matches"]:
         for s in ("home", "away"):

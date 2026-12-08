@@ -7,7 +7,9 @@ import json, sys, os, datetime, concurrent.futures as cf, urllib.request
 API = "https://site.api.espn.com/apis"
 LEAGUES = [("eng.1", "Premier League"), ("esp.1", "LaLiga"), ("ita.1", "Serie A"), ("ger.1", "Bundesliga"),
            ("fra.1", "Ligue 1"), ("ned.1", "Eredivisie"), ("por.1", "Primeira Liga"), ("bel.1", "Pro League (Bélgica)"),
-           ("tur.1", "Süper Lig"), ("sco.1", "Premiership (Escocia)")]
+           ("tur.1", "Süper Lig"), ("sco.1", "Premiership (Escocia)"),
+           ("uefa.champions", "Champions League"), ("uefa.europa", "Europa League"), ("uefa.europa.conf", "Conference League"),
+           ("col.1", "Liga BetPlay (Colombia)")]
 OUT = sys.argv[1] if len(sys.argv) > 1 else "pizarra-datos"
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "historial")
 _NOW = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(hours=5)  # hora de Bogotá
@@ -70,6 +72,9 @@ def c_standings(j):
             ents = (n.get("standings") or {}).get("entries")
             for e in ents or []:
                 s = {x["name"]: x.get("value") for x in e.get("stats", [])}
+                old = out.get(e["team"]["id"])
+                if old and old["gp"] >= (s.get("gamesPlayed") or 0):
+                    continue  # varias tablas (p. ej. Colombia: todos contra todos y cuadrangulares): se queda la de más partidos
                 out[e["team"]["id"]] = {"gp": s.get("gamesPlayed") or 0, "gf": s.get("pointsFor") or 0, "ga": s.get("pointsAgainst") or 0,
                                         "pts": s.get("points"), "rank": s.get("rank")}
             for ch in n.get("children") or []:
@@ -129,11 +134,23 @@ def c_history(j):
     return rows
 
 
+def cal_days(calendar):
+    """Días de la temporada. Las ligas traen la lista de fechas; las copas (Champions, etc.)
+    solo traen las fases, así que se recorre cada día desde el inicio de la primera fase."""
+    days = {x[:10].replace("-", "") for x in calendar if isinstance(x, str)}
+    starts = [e.get("startDate") for c in calendar if isinstance(c, dict) for e in (c.get("entries") or [c])]
+    starts = [x for x in starts if isinstance(x, str)]
+    if starts:
+        d = datetime.datetime.strptime(min(starts)[:10], "%Y-%m-%d")
+        while d.strftime("%Y%m%d") < TODAY:
+            days.add(d.strftime("%Y%m%d")); d += datetime.timedelta(days=1)
+    return sorted(x for x in days if x < TODAY)
+
+
 def history(lg, calendar):
     """Lee (y guarda en caché) los días ya jugados de la temporada."""
     d = os.path.join(CACHE, lg); os.makedirs(d, exist_ok=True)
-    days = sorted({x[:10].replace("-", "") for x in calendar if isinstance(x, str)})
-    days = [x for x in days if x < TODAY]
+    days = cal_days(calendar)
     out = []
 
     def one(day):
