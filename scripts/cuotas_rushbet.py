@@ -25,15 +25,10 @@ import urllib.request
 DATA = sys.argv[1] if len(sys.argv) > 1 else "data"
 OFFERING = os.environ.get("RUSHBET_OFFERING", "rsico")  # código de Rushbet Colombia en Kambi
 HOSTS = [h for h in os.environ.get("RUSHBET_HOSTS", "").split(",") if h] or [
-    "https://eu-offering-api.kambicdn.com", "https://eu1.offering-api.kambicdn.com",
-    "https://us1.offering-api.kambicdn.com"]
+    "https://us1.offering-api.kambicdn.com", "https://eu-offering-api.kambicdn.com"]
+# (8/12/2026: desde GitHub Actions solo us1 responde para rsico; los servidores eu dan 429 "No access")
 PARAMS = "lang=en_GB&market=CO&client_id=2&channel_id=1&ncid=1&useCombined=true"
-# liga de la app -> ruta de la liga en Kambi
-KAMBI = {"eng.1": "england/premier_league", "esp.1": "spain/laliga", "ita.1": "italy/serie_a",
-         "ger.1": "germany/bundesliga", "fra.1": "france/ligue_1", "ned.1": "netherlands/eredivisie",
-         "por.1": "portugal/liga_portugal", "bel.1": "belgium/first_division_a",
-         "tur.1": "turkey/super_lig", "sco.1": "scotland/premiership"}
-LIGAS = list(KAMBI)
+LIGAS = ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "ned.1", "por.1", "bel.1", "tur.1", "sco.1"]
 HOST = None  # el primero que responda
 
 
@@ -163,12 +158,16 @@ def parse_offers(offers, home, away):
             for o in outs:
                 if o.get("type") == "OT_OVER" and o.get("line") == 500:
                     put(side, o)
-        elif crit == "asian handicap":
+        elif crit in ("handicap", "asian handicap"):
+            # "Handicap": OT_ONE/OT_TWO con línea del equipo. "Asian Handicap": OT_UNTYPED con el nombre del equipo.
             for o in outs:
-                ln = o.get("line")
-                if o.get("type") == "OT_ONE":
+                ln, t = o.get("line"), o.get("type")
+                if t == "OT_UNTYPED":
+                    lab = o.get("englishLabel") or o.get("label") or ""
+                    t = "OT_ONE" if sim(lab, home) >= sim(lab, away) else "OT_TWO"
+                if t == "OT_ONE":
                     put({-1500: "hm15", -2500: "hm25", 1500: "hp15"}.get(ln), o)
-                elif o.get("type") == "OT_TWO":
+                elif t == "OT_TWO":
                     put({-1500: "am15", -2500: "am25", 1500: "ap15"}.get(ln), o)
         elif crit in ("total corners", "total corners - full time"):
             for o in outs:
@@ -200,9 +199,11 @@ def parse_offers(offers, home, away):
     return rb
 
 
-def league_events(lg):
-    j = get(f"listView/football/{KAMBI[lg]}/all/matches.json")
-    return [e["event"] for e in j.get("events") or [] if e.get("event", {}).get("homeName")]
+def all_events():
+    """Todos los partidos de fútbol de Rushbet en una sola llamada; se emparejan por equipos y hora,
+    así no hace falta saber cómo nombra Kambi cada liga."""
+    j = get("listView/football.json")
+    return [e["event"] for e in j.get("events") or [] if (e.get("event") or {}).get("homeName")]
 
 
 def main():
@@ -217,17 +218,15 @@ def main():
         print("Rushbet: no hay datos de ligas para completar.")
         return
     total = 0
+    try:
+        events = all_events()
+    except Exception as e:  # noqa
+        print(f"::warning::Rushbet: no se pudo leer la lista de partidos ({e}); esta vez no hay cuotas.")
+        return
+    print(f"Rushbet: {len(events)} partidos de fútbol en la oferta")
     for lg, doc in docs.items():
         matches = [m for m in doc.get("matches") or [] if m.get("state") != "post"]
         if not matches:
-            continue
-        try:
-            events = league_events(lg)
-        except Exception as e:  # noqa
-            print(f"::warning::Rushbet {lg}: no se pudo leer la lista de partidos ({e})")
-            if HOST is None:
-                print("::warning::Rushbet: ningún servidor de Kambi respondió; esta vez no hay cuotas.")
-                return
             continue
         pairs = match_events(matches, events)
 
@@ -250,7 +249,7 @@ def main():
                 n += 1
         doc["rbAt"] = now
         total += n
-        print(f"Rushbet {lg}: {len(events)} partidos en Kambi, {len(pairs)} emparejados, {n} con cuotas")
+        print(f"Rushbet {lg}: {len(matches)} por jugar o en juego, {len(pairs)} encontrados, {n} con cuotas")
         with open(os.path.join(DATA, lg + ".json"), "w") as fh:
             json.dump(doc, fh, ensure_ascii=False, separators=(",", ":"))
     lp = os.path.join(DATA, "ligas.json")
