@@ -33,7 +33,12 @@ KAMBI = {"eng.1": ("england", ["premier league"]), "esp.1": ("spain", ["la liga"
          "ger.1": ("germany", ["bundesliga"]), "fra.1": ("france", ["ligue 1"]), "ned.1": ("netherlands", ["eredivisie"]),
          "por.1": ("portugal", ["liga portugal", "primeira liga", "liga portugal betclic"]),
          "bel.1": ("belgium", ["pro league", "jupiler pro league", "first division a", "jupiler league"]),
-         "tur.1": ("turkey", ["super lig", "süper lig", "superliga"]), "sco.1": ("scotland", ["premiership", "scottish premiership"])}
+         "tur.1": ("turkey", ["super lig", "süper lig", "superliga"]), "sco.1": ("scotland", ["premiership", "scottish premiership"]),
+         # las copas de la UEFA cuelgan directo de Football (sin país): ruta = <termKey>, p. ej. champions_league
+         "uefa.champions": (None, ["champions league", "uefa champions league"]),
+         "uefa.europa": (None, ["europa league", "uefa europa league"]),
+         "uefa.europa.conf": (None, ["conference league", "uefa conference league", "europa conference league"]),
+         "col.1": ("colombia", ["primera a", "liga betplay", "liga betplay dimayor", "primera a, clausura", "primera a, apertura"])}
 LIGAS = list(KAMBI)
 HOST = None  # el primero que responda
 
@@ -212,14 +217,15 @@ def league_paths():
     countries = {c.get("termKey"): c for c in fb.get("groups") or []}
     out = {}
     for lg, (country, names) in KAMBI.items():
-        c = countries.get(country)
+        c = countries.get(country) if country else fb
         if not c:
             continue
         subs = [(s_.get("englishName") or "").lower() for s_ in c.get("groups") or []]
         ok = [i for i, nm in enumerate(subs) if nm in names]
         ok = ok or [i for i, nm in enumerate(subs) if any(n in nm for n in names) and not any(x in nm for x in ("women", "(w)", "u2", "u1", "cup", "2", "championship"))]
         if ok:
-            out[lg] = f"{country}/{(c.get('groups') or [])[ok[0]]['termKey']}"
+            key = (c.get('groups') or [])[ok[0]]['termKey']
+            out[lg] = f"{country}/{key}" if country else key
     return out
 
 

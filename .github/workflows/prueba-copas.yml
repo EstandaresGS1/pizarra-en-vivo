@@ -1,0 +1,34 @@
+# TEMPORAL: prueba de las copas y Colombia con cuotas Rushbet. Se borra antes de mezclar.
+name: Prueba copas (temporal)
+on:
+  push:
+    branches: [claude/project-thread-8fl86w]
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 scripts/actualizar_espn.py /tmp/out
+      - name: Grupos de Football en Kambi (sin país)
+        run: |
+          curl -s "https://us1.offering-api.kambicdn.com/offering/v2018/rsico/group.json?lang=en_GB&market=CO&client_id=2&channel_id=1&ncid=1" | python3 -c "
+          import json,sys
+          g=json.load(sys.stdin)['group']; fb=next(x for x in g['groups'] if x.get('englishName')=='Football')
+          for x in fb['groups']:
+              if x.get('termKey') in ('colombia',) or not x.get('groups'): print(x.get('termKey'), '|', x.get('englishName'))
+              if x.get('termKey')=='colombia': print([ (y.get('termKey'),y.get('englishName')) for y in x.get('groups',[])])
+          "
+      - run: python3 scripts/cuotas_rushbet.py /tmp/out
+      - name: Resumen
+        run: |
+          python3 -c "
+          import json
+          for lg in ['uefa.champions','uefa.europa','uefa.europa.conf','col.1']:
+              d=json.load(open(f'/tmp/out/{lg}.json'))
+              ms=d['matches']; print(lg, len(ms), 'con rb:', sum(1 for m in ms if m.get('rb')))
+              for m in ms[:3]: print('  ', m['home']['name'], '-', m['away']['name'], m['state'], {k:m.get('rb',{}).get(k) for k in ('1','X','2','o25')})
+          "
