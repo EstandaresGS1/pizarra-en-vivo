@@ -137,6 +137,35 @@ td.r,th.r{text-align:right}
 .ulist{display:flex;flex-direction:column;gap:6px}
 .urow{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0;font-size:.88rem}
 .urow span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.odd{font-weight:600;font-variant-numeric:tabular-nums}
+.odd.val{color:var(--good)}
+.odd.old{color:var(--muted);font-weight:500}
+.add{background:none;border:1px solid var(--line);border-radius:6px;width:28px;height:26px;padding:0;font-weight:700;color:var(--accent);line-height:1}
+.add[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+td.c{text-align:center;width:36px;padding-inline:4px}
+.combi-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom,0px));z-index:20;display:flex;gap:12px;align-items:center;
+  background:var(--accent);color:var(--accent-ink);border:0;border-radius:999px;padding:10px 18px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:calc(100% - 24px)}
+.combi-bar span{white-space:nowrap}
+.combi-bar b{font-family:var(--display);font-size:1.25rem}
+.combi{position:fixed;inset:auto 0 0 0;z-index:30;max-height:85vh;overflow:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:14px 14px 0 0;
+  box-shadow:0 -10px 30px rgba(0,0,0,.25);padding:16px max(16px,env(safe-area-inset-left,0px)) max(20px,env(safe-area-inset-bottom,0px))}
+.combi .in{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.combi .hd{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sel{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px 10px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.sel .what{min-width:0}
+.sel .what b{display:block;font-weight:600}
+.sel .what span{font-size:.78rem;color:var(--muted)}
+.sel input,.stake input{width:72px;font:inherit;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 6px;text-align:right}
+.sel input.man{border-color:var(--warn)}
+.sel .x{background:none;border:0;color:var(--muted);font-size:1.1rem;padding:2px 6px}
+.tot{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.tot div{background:var(--bg);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.tot span{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.tot b{font-family:var(--display);font-size:1.6rem;line-height:1.1}
+.stake{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--muted)}
+.stake input{width:110px}
+.warn{color:var(--warn);font-size:.82rem;margin:0}
+body.has-combi{padding-bottom:80px}
 footer{color:var(--muted);font-size:.8rem;display:flex;flex-direction:column;gap:4px}
 footer p{margin:0;max-width:75ch}
 @media (max-width:640px){
@@ -185,7 +214,7 @@ footer p{margin:0;max-width:75ch}
     </div>
     <div class="chips" id="top-filters"></div>
     <div class="tbl-wrap"><table>
-      <thead><tr><th>Partido</th><th>Mercado</th><th class="r">Modelo</th><th class="r">Mercado</th><th>Estado</th></tr></thead>
+      <thead><tr><th>Partido</th><th>Mercado</th><th class="r">Modelo</th><th class="r">Mercado</th><th class="r">Rushbet</th><th class="c" title="Agregar a la combinada">+</th><th>Estado</th></tr></thead>
       <tbody id="top-body"></tbody>
     </table></div>
   </section>
@@ -210,9 +239,13 @@ footer p{margin:0;max-width:75ch}
     <p>Datos: marcadores, estadísticas, tabla y plantillas de <span id="fuente">API-Football</span>. La columna «Modelo» sale de un modelo de Poisson con los goles a favor y en contra de cada equipo en su liga, con ventaja de local. La columna «Mercado», cuando aparece, es la probabilidad implícita en la cuota, sin el margen.</p>
     <p>Córners, faltas y tarjetas salen del promedio de los últimos 10 partidos de liga de cada equipo, a favor y en contra, con un modelo de Poisson; en juego se suma lo que ya pasó. Las tarjetas cuentan amarillas y rojas por igual. El hándicap es de goles con línea .5 (−1.5 = gana por 2 o más).</p>
     <p>Los tiros por jugador son promedios de la temporada de liga por partido jugado, entrando desde el banco incluido, así que los titulares fijos salen algo por debajo de lo real. Son tendencias de los datos, no garantías.</p>
+    <p>La columna «Rushbet» es la cuota decimal que paga Rushbet por ese mercado cuando se pudo leer; en verde, si la probabilidad del modelo por la cuota da más de 1.05 (el modelo cree que paga de más). Con «+» armas una combinada: la cuota final es el producto de las cuotas y la probabilidad del modelo es el producto de las probabilidades, suponiendo que los partidos no dependen entre sí. Confirma siempre la cuota en Rushbet antes de apostar.</p>
     <p>Los datos se actualizan solos cada 15 minutos y la app los vuelve a leer cada 2 minutos mientras está abierta.</p>
   </footer>
 </div>
+
+<button type="button" class="combi-bar" id="combi-bar" hidden></button>
+<div class="combi" id="combi" role="dialog" aria-label="Combinada" hidden></div>
 
 <div class="gate" id="gate" hidden>
   <div class="card" id="gate-card"></div>
@@ -307,7 +340,7 @@ function markets(m, st){
   const ex = extraMarkets(m, rem);
   if (ex) list.push(...ex.list);
   const bk = bookProbs(m);
-  list.forEach(x => { x.book = bk ? bk[x.k] : null; });
+  list.forEach(x => { x.book = bk ? bk[x.k] : null; x.odd = m.rb && m.rb[x.k] ? +m.rb[x.k] : null; });
   return {list, lh, la, fromTable, rem, ex};
 }
 /* córners, faltas y tarjetas: promedios de los últimos 10 partidos de liga + lo que va del partido */
@@ -612,8 +645,8 @@ function render(){
   top.sort((a, b) => b.x.p - a.x.p);
   $("top-body").innerHTML = top.length ? top.slice(0, 40).map(({m, x}) =>
     `<tr><td>${esc(m.home.name)} – ${esc(m.away.name)} <span class="mini">${esc(lgName(m.lg))}</span></td><td>${esc(x.label)}</td>
-     <td class="r num pct hi">${pct(x.p)}</td><td class="r num">${x.book != null ? pct(x.book) : "–"}</td><td>${stateCell(m)}${m.state === "in" ? ` <span class="num">${esc(m.home.score)}-${esc(m.away.score)}</span>` : ""}</td></tr>`).join("")
-    : `<tr><td colspan="5" class="loading">${all.length ? "Ningún mercado llega al 70 % con este filtro." : emptyText()}</td></tr>`;
+     <td class="r num pct hi">${pct(x.p)}</td><td class="r num">${x.book != null ? pct(x.book) : "–"}</td><td class="r">${oddCell(m, x)}</td><td class="c">${addBtn(m, x)}</td><td>${stateCell(m)}${m.state === "in" ? ` <span class="num">${esc(m.home.score)}-${esc(m.away.score)}</span>` : ""}</td></tr>`).join("")
+    : `<tr><td colspan="7" class="loading">${all.length ? "Ningún mercado llega al 70 % con este filtro." : emptyText()}</td></tr>`;
 
   // jugadores del día
   const prow = all.flatMap(m => playerRows(m)).filter(x => x.m.state !== "post");
@@ -641,6 +674,7 @@ function render(){
       ${err ? `<div class="banner" data-kind="error">${esc(err)}</div>` : ""}
       ${ms.map(m => matchHtml(m)).join("")}</div>`;
   }).join("") || `<p class="loading">${emptyText()}</p>`;
+  renderCombi();
 }
 
 function emptyText(){
@@ -701,9 +735,9 @@ function detailHtml(m, mk, st){
       <span>Últimos 5</span><span>${formHtml(m.home.form)}</span><span>${formHtml(m.away.form)}</span>
       <span>Goles esperados hoy</span><span>${mk.lh.toFixed(2)}</span><span>${mk.la.toFixed(2)}</span>
     </div>${mk.fromTable ? "" : `<p class="note">Sin tabla de posiciones: el modelo usa promedios generales.</p>`}</div>`;
-  const mkt = `<div class="tbl-wrap"><table><thead><tr><th>Mercado</th><th class="r">Modelo</th><th class="r">Mercado</th></tr></thead><tbody>
-      ${mk.list.map(x => `<tr><td>${esc(x.label)}</td><td class="r num pct${x.p >= 0.7 ? " hi" : ""}">${pct(x.p)}</td><td class="r num">${x.book != null ? pct(x.book) : "–"}</td></tr>`).join("")}
-    </tbody></table></div>${m.state === "in" ? `<p class="note">En juego: probabilidad del resultado final con el marcador actual y el ${esc(m.clock || "")}.</p>` : ""}${m.odds && m.odds.prov && m.state === "pre" ? `<p class="note">Cuotas: ${esc(m.odds.prov)}.</p>` : ""}`;
+  const mkt = `<div class="tbl-wrap"><table><thead><tr><th>Mercado</th><th class="r">Modelo</th><th class="r">Mercado</th><th class="r">Rushbet</th><th class="c" title="Agregar a la combinada">+</th></tr></thead><tbody>
+      ${mk.list.map(x => `<tr><td>${esc(x.label)}</td><td class="r num pct${x.p >= 0.7 ? " hi" : ""}">${pct(x.p)}</td><td class="r num">${x.book != null ? pct(x.book) : "–"}</td><td class="r">${oddCell(m, x)}</td><td class="c">${m.state === "post" ? "" : addBtn(m, x)}</td></tr>`).join("")}
+    </tbody></table></div>${m.state === "in" ? `<p class="note">En juego: probabilidad del resultado final con el marcador actual y el ${esc(m.clock || "")}.</p>` : ""}${m.odds && m.odds.prov && m.state === "pre" ? `<p class="note">«Mercado» sale de las cuotas de ${esc(m.odds.prov)}.</p>` : ""}<p class="note">${m.rb ? `Cuotas Rushbet leídas a las ${esc(fmtTime(m.rbAt))}${m.state === "in" ? "; en juego cambian a cada minuto, confírmalas en Rushbet" : ""}. En verde, las que pagan más de lo que el modelo cree justo.` : "Todavía no hay cuotas de Rushbet para este partido. Puedes agregar la línea a la combinada y escribir la cuota a mano."}</p>`;
   let players;
   if (!tag || tag === "loading") players = `<p class="loading">Cargando tiros por jugador…</p>`;
   else if (tag.startsWith("err:")) players = `<p class="loading">${esc(tag.slice(4))} <button type="button" class="btn ghost" data-players="${esc(m.id)}">Reintentar</button></p>`;
@@ -718,6 +752,101 @@ function detailHtml(m, mk, st){
     <div class="grid2"><div><h3>Probabilidades</h3>${mkt}</div><div><h3>Tiros por jugador</h3>${players}</div></div>
   </div>`;
 }
+
+/* ---------- cuotas Rushbet y combinada ---------- */
+const fmtOdd = v => v == null || isNaN(v) ? "–" : (+v).toFixed(2);
+const parseOdd = v => { const n = parseFloat(String(v || "").replace(",", ".")); return n > 1 ? n : null; };
+const selId = (m, x) => m.id + "|" + x.k;
+const combi = {sel: store.get("pz.combi", []), manual: store.get("pz.combiMan", {}), stake: store.get("pz.stake", ""), open: false};
+const saveCombi = () => { store.set("pz.combi", combi.sel); store.set("pz.combiMan", combi.manual); store.set("pz.stake", combi.stake); };
+const inCombi = id => combi.sel.some(s => s.id === id);
+const dropManual = id => { const o = {}; Object.keys(combi.manual).forEach(k => { if (k !== id) o[k] = combi.manual[k]; }); combi.manual = o; };
+function oddCell(m, x){
+  if (x.odd == null) return `<span class="odd old">–</span>`;
+  const v = x.p * x.odd, cls = m.state === "in" ? " old" : v >= 1.05 ? " val" : "";
+  return `<span class="odd${cls}" title="Prob. del modelo × cuota = ${v.toFixed(2)}${m.state === "in" ? " · en juego la cuota pudo cambiar" : ""}">${fmtOdd(x.odd)}</span>`;
+}
+function addBtn(m, x){
+  const id = selId(m, x), on = inCombi(id);
+  return `<button type="button" class="add" data-combi="${esc(id)}" aria-pressed="${on}" aria-label="${on ? "Quitar de" : "Agregar a"} la combinada: ${esc(x.label)}" title="${on ? "Quitar de la combinada" : "Agregar a la combinada"}">${on ? "✓" : "+"}</button>`;
+}
+function toggleCombi(id){
+  const i = combi.sel.findIndex(s => s.id === id);
+  if (i >= 0) { combi.sel.splice(i, 1); dropManual(id); }
+  else {
+    const cut = id.indexOf("|"), mid = id.slice(0, cut), k = id.slice(cut + 1);
+    const m = findMatch(mid); if (!m) return;
+    const x = markets(m, state.standings[m.lg]).list.find(y => y.k === k); if (!x) return;
+    combi.sel.push({id, mid, k, lg: m.lg, label: x.label, match: m.home.name + " – " + m.away.name, date: m.date, p: x.p, odd: x.odd});
+  }
+  saveCombi();
+}
+/* vuelve a leer prob. y cuota de cada línea con los datos actuales; si el partido ya no está, deja lo guardado */
+function combiRows(){
+  return combi.sel.map(s => {
+    const m = findMatch(s.mid);
+    if (m) { const x = markets(m, state.standings[m.lg]).list.find(y => y.k === s.k); if (x) { s.p = x.p; s.odd = x.odd; s.label = x.label; } }
+    const man = parseOdd(combi.manual[s.id]);
+    return {s, m, live: m && m.state === "in", done: m && m.state === "post", odd: man || s.odd, man: !!man};
+  });
+}
+const money = v => new Intl.NumberFormat("es-CO", {maximumFractionDigits: 0}).format(Math.round(v));
+function combiTotals(rows){
+  const known = rows.filter(r => r.odd), missing = rows.length - known.length;
+  const odd = known.reduce((a, r) => a * r.odd, 1), p = rows.reduce((a, r) => a * (r.s.p || 0), 1);
+  const stake = parseFloat(String(combi.stake || "").replace(/[.\s$]/g, "").replace(",", ".")) || 0;
+  const mids = rows.map(r => r.s.mid), dup = mids.length !== new Set(mids).size;
+  return {n: rows.length, missing, odd: known.length ? odd : null, p, stake, dup};
+}
+function totalsHtml(rows){
+  const t = combiTotals(rows); const full = t.missing === 0 && t.odd;
+  const ev = full ? t.p * t.odd : null;
+  return `<div class="tot">
+      <div><span>Cuota final</span><b class="num">${t.odd ? fmtOdd(t.odd) : "–"}</b>${t.missing ? `<small class="warn">Faltan ${t.missing} cuota${t.missing > 1 ? "s" : ""}${t.odd ? "; es el producto de las que hay" : ""}</small>` : ""}</div>
+      <div><span>Prob. del modelo</span><b class="num">${pct(t.p)}</b>${full ? `<small class="mini">La cuota implica ${pct(1 / t.odd)}</small>` : ""}</div>
+      <div><span>Valor (prob × cuota)</span><b class="num${ev != null && ev >= 1.05 ? " pct hi" : ""}">${ev != null ? ev.toFixed(2) : "–"}</b><small class="mini">${ev == null ? "Necesita todas las cuotas" : ev >= 1.05 ? "El modelo cree que paga de más" : ev >= 0.95 ? "Cerca de lo justo" : "Paga menos de lo que el modelo cree justo"}</small></div>
+      ${t.stake && full ? `<div><span>Pago si gana</span><b class="num">$${money(t.stake * t.odd)}</b><small class="mini">Ganancia $${money(t.stake * t.odd - t.stake)}</small></div>` : ""}
+    </div>
+    ${t.dup ? `<p class="warn">Hay dos líneas del mismo partido. Rushbet normalmente no las deja combinar, y como dependen entre sí la probabilidad real no es el producto.</p>` : ""}`;
+}
+function renderCombi(){
+  const bar = $("combi-bar"), box = $("combi");
+  const rows = combiRows(); const t = combiTotals(rows);
+  document.body.classList.toggle("has-combi", rows.length > 0);
+  bar.hidden = !rows.length || combi.open;
+  if (rows.length) bar.innerHTML = `<span>Combinada · ${rows.length} línea${rows.length > 1 ? "s" : ""}</span><b class="num">${t.odd ? fmtOdd(t.odd) : "–"}</b>${t.missing ? `<span style="opacity:.85;font-size:.8rem">faltan ${t.missing}</span>` : ""}`;
+  if (!combi.open) { box.hidden = true; return; }
+  box.hidden = false;
+  if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") { $("combi-tot").innerHTML = totalsHtml(rows); return; }
+  box.innerHTML = `<div class="in">
+    <div class="hd"><h2>Combinada</h2><div class="follow"><button type="button" class="btn ghost" data-combi-act="clear">Vaciar</button><button type="button" class="btn" data-combi-act="close">Cerrar</button></div></div>
+    ${rows.length ? rows.map(r => `<div class="sel">
+        <div class="what"><b>${esc(r.s.label)}</b><span>${esc(r.s.match)} · ${esc(lgName(r.s.lg))} · ${r.m ? stateCell(r.m) : esc(fmtTime(r.s.date))}${r.done ? " · ya terminó" : r.live ? " · en juego" : ""}</span></div>
+        <span class="num mini" title="Probabilidad del modelo">${pct(r.s.p)}</span>
+        <input type="text" inputmode="decimal" class="${r.man ? "man" : ""}" data-combi-odd="${esc(r.s.id)}" value="${r.odd ? fmtOdd(r.odd) : ""}" placeholder="cuota" aria-label="Cuota de ${esc(r.s.label)}" title="${r.man ? "Cuota escrita a mano" : r.s.odd ? "Cuota de Rushbet; puedes cambiarla" : "Sin cuota de Rushbet: escríbela"}">
+        <button type="button" class="x" data-combi="${esc(r.s.id)}" aria-label="Quitar ${esc(r.s.label)}">✕</button>
+      </div>`).join("") : `<p class="note">Toca «+» junto a cualquier probabilidad para agregarla.</p>`}
+    <label class="stake">Valor a apostar $ <input type="text" inputmode="numeric" id="combi-stake" value="${esc(combi.stake)}" placeholder="10000"></label>
+    <div id="combi-tot">${totalsHtml(rows)}</div>
+    <p class="note">Las cuotas con borde naranja las escribiste tú. La cuota final es el producto de las cuotas; confírmala en Rushbet antes de apostar, porque cambian.</p>
+  </div>`;
+}
+document.addEventListener("click", e => {
+  const c = e.target.closest("[data-combi]");
+  if (c) { e.stopPropagation(); toggleCombi(c.dataset.combi); render(); return; }
+  if (e.target.closest("#combi-bar")) { combi.open = true; renderCombi(); return; }
+  const a = e.target.closest("[data-combi-act]");
+  if (a) { if (a.dataset.combiAct === "clear") { combi.sel = []; combi.manual = {}; saveCombi(); combi.open = false; render(); } else { combi.open = false; renderCombi(); } }
+}, true);
+document.addEventListener("input", e => {
+  const o = e.target.closest("[data-combi-odd]");
+  if (o) { const id = o.dataset.combiOdd, s = combi.sel.find(x => x.id === id); const v = parseOdd(o.value);
+    if (!o.value.trim() || (v && s && s.odd && Math.abs(v - s.odd) < 0.005)) dropManual(id); else combi.manual[id] = o.value.trim();
+    o.classList.toggle("man", !!combi.manual[id]); saveCombi(); renderCombi(); return; }
+  if (e.target.id === "combi-stake") { combi.stake = e.target.value.trim(); saveCombi(); renderCombi(); }
+});
+document.addEventListener("focusout", e => { if (e.target.closest && e.target.closest("#combi")) setTimeout(() => { if (!$("combi").contains(document.activeElement)) render(); }, 0); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && combi.open) { combi.open = false; renderCombi(); } });
 
 /* ---------- eventos ---------- */
 document.addEventListener("click", e => {
