@@ -405,8 +405,8 @@ const isFav = (m, t) => state.fav.has(favKey(m, t));
 const norm = v => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const dayOf = m => new Intl.DateTimeFormat("en-CA", {timeZone: TZ, year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date(m.date)).replace(/-/g, "");
 const wd = off => { const t = new Intl.DateTimeFormat("es-CO", {timeZone: TZ, weekday:"short", day:"numeric"}).format(new Date(Date.now() + off * 864e5)).replace(".", ""); return t.charAt(0).toUpperCase() + t.slice(1); };
-const DATES = () => [["0", "Hoy"], ["1", "Mañana"], ["2", wd(2)], ["3d", "Próximos 3 días"]];
-const dateOk = (m, k) => k === "3d" ? dayOf(m) >= ymd(0) && dayOf(m) <= ymd(2) : dayOf(m) === ymd(+k);
+const DATES = () => [["0", "Hoy"], ["1", "Mañana"], ["2", wd(2)], ["3", wd(3)], ["4", wd(4)], ["3d", "Próximos 5 días"]];
+const dateOk = (m, k) => k === "3d" ? dayOf(m) >= ymd(0) && dayOf(m) <= ymd(4) : dayOf(m) === ymd(+k);
 const STATES = [["all", "Todos"], ["in", "En vivo"], ["pre", "Por jugar"], ["post", "Terminados"]];
 function passes(m, skip){
   if (skip !== "date" && !dateOk(m, state.fDate)) return false;
