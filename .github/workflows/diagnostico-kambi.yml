@@ -1,0 +1,32 @@
+name: Diagnóstico Kambi (temporal)
+on:
+  push:
+    branches: [claude/project-thread-1oie9i]
+    paths: [".github/workflows/diagnostico-kambi.yml"]
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          P="lang=en_GB&market=CO&client_id=2&channel_id=1&ncid=1&useCombined=true"
+          B="https://us1.offering-api.kambicdn.com/offering/v2018/rsico"
+          curl -s -m 30 -A "Mozilla/5.0" "$B/listView/football.json?$P" -o /tmp/lv.json
+          curl -s -m 30 -A "Mozilla/5.0" "$B/group.json?$P" -o /tmp/g.json
+          python3 - <<'EOF'
+          import json
+          lv = json.load(open("/tmp/lv.json"))
+          ev = [e["event"] for e in lv.get("events", [])]
+          print("listView events:", len(ev), "range", min(e["start"] for e in ev), max(e["start"] for e in ev))
+          for e in ev:
+              path = [p.get("englishName") for p in e.get("path", [])]
+              if any(c in path for c in ("Spain", "England", "Italy", "Germany", "France")):
+                  print("  ", e["start"], e["homeName"], "-", e["awayName"], path)
+          g = json.load(open("/tmp/g.json"))["group"]
+          fb = next(x for x in g["groups"] if x.get("englishName") == "Football")
+          for c in fb.get("groups", []):
+              if c.get("englishName") in ("England", "Spain", "Italy", "Germany", "France", "Netherlands", "Portugal", "Belgium", "Turkey", "Scotland"):
+                  for l in c.get("groups", [])[:6]:
+                      print("GROUP", c.get("termKey"), "/", l.get("termKey"), "|", l.get("englishName"), l.get("eventCount"))
+          EOF
+          curl -s -m 30 -A "Mozilla/5.0" "$B/listView/football/spain/la_liga/all/matches.json?$P" | python3 -c "import json,sys; [print('LALIGA', e['event']['start'], e['event']['homeName'], '-', e['event']['awayName']) for e in json.load(sys.stdin)['events']]"
