@@ -34,11 +34,11 @@ KAMBI = {"eng.1": ("england", ["premier league"]), "esp.1": ("spain", ["la liga"
          "por.1": ("portugal", ["liga portugal", "primeira liga", "liga portugal betclic"]),
          "bel.1": ("belgium", ["pro league", "jupiler pro league", "first division a", "jupiler league"]),
          "tur.1": ("turkey", ["super lig", "süper lig", "superliga"]), "sco.1": ("scotland", ["premiership", "scottish premiership"]),
-         # las copas de la UEFA cuelgan directo de Football (sin país): ruta = <termKey>, p. ej. champions_league
+         # las copas de la UEFA cuelgan directo de Football (sin país): ruta = <termKey>/all, p. ej. champions_league/all
          "uefa.champions": (None, ["champions league", "uefa champions league"]),
          "uefa.europa": (None, ["europa league", "uefa europa league"]),
          "uefa.europa.conf": (None, ["conference league", "uefa conference league", "europa conference league"]),
-         "col.1": ("colombia", ["primera a", "liga betplay", "liga betplay dimayor", "primera a, clausura", "primera a, apertura"])}
+         "col.1": ("colombia", ["liga dimayor", "primera a", "liga betplay", "liga betplay dimayor", "primera a, clausura", "primera a, apertura"])}
 LIGAS = list(KAMBI)
 HOST = None  # el primero que responda
 
@@ -225,7 +225,7 @@ def league_paths():
         ok = ok or [i for i, nm in enumerate(subs) if any(n in nm for n in names) and not any(x in nm for x in ("women", "(w)", "u2", "u1", "cup", "2", "championship"))]
         if ok:
             key = (c.get('groups') or [])[ok[0]]['termKey']
-            out[lg] = f"{country}/{key}" if country else key
+            out[lg] = f"{country}/{key}" if country else f"{key}/all"  # listView pide región/liga: la copa va con "all"
     return out
 
 
