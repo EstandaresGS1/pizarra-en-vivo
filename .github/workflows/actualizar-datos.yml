@@ -36,6 +36,11 @@ jobs:
             echo "::warning::Falta el secreto API_FOOTBALL_KEY; se usa ESPN (no apto para publicar en la Play Store)."
             python3 scripts/actualizar_espn.py data
           fi
+      - name: Cuotas Rushbet
+        # Si Kambi no responde, el paso avisa y sigue: la app funciona sin cuotas.
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python3 scripts/cuotas_rushbet.py data
       - name: Subir a Firebase (app privada)
         if: env.APP_PRIVADA == 'true'
         env:

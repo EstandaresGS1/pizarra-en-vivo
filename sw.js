@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin conexión; los datos siempre se piden frescos.
-const CACHE = "pizarra-v3";
+const CACHE = "pizarra-v4";
 const APP = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
