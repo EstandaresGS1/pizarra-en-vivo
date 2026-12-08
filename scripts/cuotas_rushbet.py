@@ -28,7 +28,13 @@ HOSTS = [h for h in os.environ.get("RUSHBET_HOSTS", "").split(",") if h] or [
     "https://us1.offering-api.kambicdn.com", "https://eu-offering-api.kambicdn.com"]
 # (8/12/2026: desde GitHub Actions solo us1 responde para rsico; los servidores eu dan 429 "No access")
 PARAMS = "lang=en_GB&market=CO&client_id=2&channel_id=1&ncid=1&useCombined=true"
-LIGAS = ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "ned.1", "por.1", "bel.1", "tur.1", "sco.1"]
+# liga de la app -> (país en Kambi, nombres posibles de la liga). La ruta exacta se busca en group.json.
+KAMBI = {"eng.1": ("england", ["premier league"]), "esp.1": ("spain", ["la liga"]), "ita.1": ("italy", ["serie a"]),
+         "ger.1": ("germany", ["bundesliga"]), "fra.1": ("france", ["ligue 1"]), "ned.1": ("netherlands", ["eredivisie"]),
+         "por.1": ("portugal", ["liga portugal", "primeira liga", "liga portugal betclic"]),
+         "bel.1": ("belgium", ["pro league", "jupiler pro league", "first division a", "jupiler league"]),
+         "tur.1": ("turkey", ["super lig", "süper lig", "superliga"]), "sco.1": ("scotland", ["premiership", "scottish premiership"])}
+LIGAS = list(KAMBI)
 HOST = None  # el primero que responda
 
 
@@ -56,7 +62,7 @@ def get(path):
 
 STOP = {"fc", "cf", "ac", "sc", "afc", "ssc", "as", "ud", "cd", "rc", "rcd", "club", "de", "the", "sv", "vfb", "vfl",
         "tsg", "fk", "sk", "bk", "if", "us", "ogc", "losc", "stade", "real", "1", "04", "05", "1899", "1846", "calcio",
-        "and", "hotspur", "albion", "wanderers", "united", "city", "town", "athletic", "sporting", "deportivo"}
+        "and", "hotspur", "albion", "wanderers", "united", "city", "town"}
 ALIAS = {"man": "manchester", "utd": "united", "wolves": "wolverhampton", "spurs": "tottenham", "inter": "internazionale",
          "psg": "paris", "gladbach": "monchengladbach", "leverkusen": "bayer", "atletico": "atletico", "atl": "atletico",
          "sociedad": "sociedad", "nottm": "nottingham", "forest": "nottingham", "saint": "st", "munchen": "munich"}
@@ -199,10 +205,26 @@ def parse_offers(offers, home, away):
     return rb
 
 
-def all_events():
-    """Todos los partidos de fútbol de Rushbet en una sola llamada; se emparejan por equipos y hora,
-    así no hace falta saber cómo nombra Kambi cada liga."""
-    j = get("listView/football.json")
+def league_paths():
+    """Busca en group.json la ruta de Kambi de cada liga (p. ej. spain/la_liga)."""
+    g = get("group.json")["group"]
+    fb = next((x for x in g.get("groups") or [] if x.get("englishName") == "Football"), {})
+    countries = {c.get("termKey"): c for c in fb.get("groups") or []}
+    out = {}
+    for lg, (country, names) in KAMBI.items():
+        c = countries.get(country)
+        if not c:
+            continue
+        subs = [(s_.get("englishName") or "").lower() for s_ in c.get("groups") or []]
+        ok = [i for i, nm in enumerate(subs) if nm in names]
+        ok = ok or [i for i, nm in enumerate(subs) if any(n in nm for n in names) and not any(x in nm for x in ("women", "(w)", "u2", "u1", "cup", "2", "championship"))]
+        if ok:
+            out[lg] = f"{country}/{(c.get('groups') or [])[ok[0]]['termKey']}"
+    return out
+
+
+def league_events(path):
+    j = get(f"listView/football/{path}/all/matches.json")
     return [e["event"] for e in j.get("events") or [] if (e.get("event") or {}).get("homeName")]
 
 
@@ -219,14 +241,22 @@ def main():
         return
     total = 0
     try:
-        events = all_events()
+        paths = league_paths()
     except Exception as e:  # noqa
-        print(f"::warning::Rushbet: no se pudo leer la lista de partidos ({e}); esta vez no hay cuotas.")
+        print(f"::warning::Rushbet: no se pudo leer la oferta ({e}); esta vez no hay cuotas.")
         return
-    print(f"Rushbet: {len(events)} partidos de fútbol en la oferta")
+    print("Rushbet: ligas encontradas " + ", ".join(f"{k}={v}" for k, v in paths.items()))
     for lg, doc in docs.items():
         matches = [m for m in doc.get("matches") or [] if m.get("state") != "post"]
         if not matches:
+            continue
+        if lg not in paths:
+            print(f"::warning::Rushbet {lg}: la liga no aparece en la oferta")
+            continue
+        try:
+            events = league_events(paths[lg])
+        except Exception as e:  # noqa
+            print(f"::warning::Rushbet {lg}: no se pudo leer la lista de partidos ({e})")
             continue
         pairs = match_events(matches, events)
 
@@ -249,7 +279,7 @@ def main():
                 n += 1
         doc["rbAt"] = now
         total += n
-        print(f"Rushbet {lg}: {len(matches)} por jugar o en juego, {len(pairs)} encontrados, {n} con cuotas")
+        print(f"Rushbet {lg}: {len(matches)} por jugar o en juego, {len(events)} en Rushbet, {len(pairs)} emparejados, {n} con cuotas")
         with open(os.path.join(DATA, lg + ".json"), "w") as fh:
             json.dump(doc, fh, ensure_ascii=False, separators=(",", ":"))
     lp = os.path.join(DATA, "ligas.json")
