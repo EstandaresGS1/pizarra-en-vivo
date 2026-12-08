@@ -1,6 +1,6 @@
 # Pizarra en vivo
 
-App web (PWA) con los partidos del día de las mejores ligas de Europa: marcador en vivo, probabilidades (resultado, goles, ambos marcan, hándicap, córners, tarjetas, faltas) y tiros por jugador.
+App web (PWA) con los partidos del día de las mejores ligas de Europa, las copas europeas (Champions, Europa League, Conference) y la Liga BetPlay de Colombia: marcador en vivo, probabilidades (resultado, goles, ambos marcan, hándicap, córners, tarjetas, faltas) y tiros por jugador.
 
 ## Cómo funciona
 
@@ -23,6 +23,6 @@ GitHub puede retrasar unos minutos las ejecuciones programadas en horas de mucho
 ## Antes de publicar en la Play Store
 
 - **Fuente de datos:** `scripts/actualizar_apifootball.py` usa API-Football (api-sports.io), con licencia. Se activa al guardar la clave como secreto `API_FOOTBALL_KEY` en **Settings → Secrets and variables → Actions**. Sin ese secreto el flujo usa `scripts/actualizar_espn.py`, que lee la API pública de ESPN: no es oficial ni sirve para publicar.
-- **Cupo:** el plan gratis de API-Football (100 consultas al día) no alcanza para 10 ligas cada 15 minutos. El plan Pro (7.500 al día) sí. La primera corrida completa el historial de córners, faltas y tarjetas poco a poco (máximo 120 partidos por corrida) y lo guarda en `data/af-cache/`.
+- **Cupo:** el plan gratis de API-Football (100 consultas al día) no alcanza para 14 competiciones cada 15 minutos. El plan Pro (7.500 al día) sí. La primera corrida completa el historial de córners, faltas y tarjetas poco a poco (máximo 120 partidos por corrida) y lo guarda en `data/af-cache/`.
 - **Cuotas:** con API-Football la app no muestra cuotas de casas de apuestas.
 - **Apuestas:** la app no enlaza casas de apuestas. Preséntala como app de estadísticas para que Google no la clasifique como app de apuestas.
