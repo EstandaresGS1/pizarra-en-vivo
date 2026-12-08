@@ -2,31 +2,22 @@ name: Diagnóstico Kambi (temporal)
 on:
   push:
     branches: [claude/project-thread-1oie9i]
-    paths: [".github/workflows/diagnostico-kambi.yml"]
+    paths: [".github/workflows/diagnostico-kambi.yml", "scripts/cuotas_rushbet.py"]
 jobs:
   probar:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: PIZARRA_DIAS=5 python3 scripts/actualizar_espn.py /tmp/prueba
+      - run: python3 scripts/cuotas_rushbet.py /tmp/prueba
       - run: |
-          P="lang=en_GB&market=CO&client_id=2&channel_id=1&ncid=1&useCombined=true"
-          B="https://us1.offering-api.kambicdn.com/offering/v2018/rsico"
-          curl -s -m 30 -A "Mozilla/5.0" "$B/listView/football.json?$P" -o /tmp/lv.json
-          curl -s -m 30 -A "Mozilla/5.0" "$B/group.json?$P" -o /tmp/g.json
-          python3 - <<'EOF'
-          import json
-          lv = json.load(open("/tmp/lv.json"))
-          ev = [e["event"] for e in lv.get("events", [])]
-          print("listView events:", len(ev), "range", min(e["start"] for e in ev), max(e["start"] for e in ev))
-          for e in ev:
-              path = [p.get("englishName") for p in e.get("path", [])]
-              if any(c in path for c in ("Spain", "England", "Italy", "Germany", "France")):
-                  print("  ", e["start"], e["homeName"], "-", e["awayName"], path)
-          g = json.load(open("/tmp/g.json"))["group"]
-          fb = next(x for x in g["groups"] if x.get("englishName") == "Football")
-          for c in fb.get("groups", []):
-              if c.get("englishName") in ("England", "Spain", "Italy", "Germany", "France", "Netherlands", "Portugal", "Belgium", "Turkey", "Scotland"):
-                  for l in c.get("groups", [])[:6]:
-                      print("GROUP", c.get("termKey"), "/", l.get("termKey"), "|", l.get("englishName"), l.get("eventCount"))
-          EOF
-          curl -s -m 30 -A "Mozilla/5.0" "$B/listView/football/spain/la_liga/all/matches.json?$P" | python3 -c "import json,sys; [print('LALIGA', e['event']['start'], e['event']['homeName'], '-', e['event']['awayName']) for e in json.load(sys.stdin)['events']]"
+          python3 -c "
+          import json, glob
+          for f in sorted(glob.glob('/tmp/prueba/*.1.json')):
+              for m in json.load(open(f))['matches']:
+                  print(m['lg'], m['home']['name'], '-', m['away']['name'], m['date'], len(m.get('rb') or {}), 'cuotas', {k: m['rb'][k] for k in list(m.get('rb') or {})[:6]})
+          "
