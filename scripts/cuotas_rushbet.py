@@ -246,7 +246,7 @@ def match_player(name, rows):
     a = pname(name)
     if not a:
         return None
-    best, score = None, 0.0
+    best, score, tie = None, 0.0, False
     for r in rows:
         b = pname(r[1])
         if not b:
@@ -259,8 +259,10 @@ def match_player(name, rows):
         elif set(a) & set(b) and (set(a) <= set(b) or set(b) <= set(a)):
             sc = max(sc, 0.88)  # un nombre contiene al otro: "Rodrygo" / "Rodrygo Goes"
         if sc > score:
-            best, score = str(r[0]), sc
-    return best if score >= 0.85 else None
+            best, score, tie = str(r[0]), sc, False
+        elif sc == score and sc >= 0.85:
+            tie = True  # dos jugadores igual de parecidos: mejor no adivinar
+    return best if score >= 0.85 and not tie else None
 
 
 def player_odds(players, home_pid, m, rosters):

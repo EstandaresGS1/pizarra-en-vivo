@@ -613,12 +613,13 @@ function playerRows(m){
 }
 const playerSel = x => ({k: "p1:" + x.p.id, cat: "Jugador", label: x.p.name + ": 1 o más remates al arco", p: x.p1sog, odd: x.o1, oddPre: x.m.state !== "pre" && x.o1 != null});
 /* cuota de Rushbet a "1 o más remates al arco"; en el título, la de 2 o más */
-function shotOddCell(x){
-  if (x.o1 == null) return `<span class="odd old" title="Rushbet no tiene cuota de remates para este jugador">–</span>`;
+function shotOddCell(x, noAdd){
+  if (x.o1 == null && x.o2 == null) return `<span class="odd old" title="Rushbet no tiene cuota de remates para este jugador">–</span>`;
+  if (x.o1 == null) return `<span class="odd old" title="Rushbet solo ofrece 2 o más remates al arco para este jugador (modelo ${pct(x.p2sog)})">2+: ${fmtOdd(x.o2)}</span>`;
   const sel = playerSel(x), v = x.p1sog * x.o1;
   const t2 = x.o2 ? ` · 2 o más al arco: ${fmtOdd(x.o2)} (modelo ${pct(x.p2sog)})` : "";
   const cell = `<span class="odd${x.m.state !== "pre" ? " old" : v >= 1.05 ? " val" : ""}" title="1 o más remates al arco en Rushbet. Prob. del modelo × cuota = ${v.toFixed(2)}${t2}${x.m.state !== "pre" ? " · cuota antes del inicio" : ""}">${fmtOdd(x.o1)}${x.o2 ? `<small class="mini"> · ${fmtOdd(x.o2)}</small>` : ""}</span>`;
-  return cell + (x.m.state === "post" ? "" : " " + addBtn(x.m, sel));
+  return cell + (x.m.state === "post" || noAdd ? "" : " " + addBtn(x.m, sel));
 }
 function todayCell(x){
   if (!x.today) return x.m.state === "pre" ? "–" : "no jugó";
@@ -765,9 +766,9 @@ function detailHtml(m, mk, st){
   let players;
   if (!tag || tag === "loading") players = `<p class="loading">Cargando tiros por jugador…</p>`;
   else if (tag.startsWith("err:")) players = `<p class="loading">${esc(tag.slice(4))} <button type="button" class="btn ghost" data-players="${esc(m.id)}">Reintentar</button></p>`;
-  else players = rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Jugador</th><th class="r">PJ</th><th class="r">Tiros/PJ</th><th class="r">Al arco/PJ</th><th class="r">≥1 al arco</th><th class="r" title="Cuota de Rushbet a 1 o más remates al arco (y a 2 o más, en pequeño)">Cuota</th><th class="r">≥2 tiros</th><th class="r">Marca</th>${m.state !== "pre" ? "<th>Hoy</th>" : ""}</tr></thead><tbody>
-      ${rows.slice(0, 16).map(x => `<tr><td>${esc(x.p.name)} <span class="mini">${esc(x.team.abbr)}${x.p.inj ? " · lesión" : ""}</span></td><td class="r num">${x.p.apps}</td><td class="r num">${x.s.toFixed(2)}</td><td class="r num">${x.g.toFixed(2)}</td>
-        <td class="r num pct${x.p1sog >= 0.6 ? " hi" : ""}">${pct(x.p1sog)}</td><td class="r nowrap">${shotOddCell(x)}</td><td class="r num pct${x.p2s >= 0.6 ? " hi" : ""}">${pct(x.p2s)}</td><td class="r num">${pct(x.pgoal)}</td>${m.state !== "pre" ? `<td class="mini">${todayCell(x)}</td>` : ""}</tr>`).join("")}
+  else players = rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Jugador</th><th class="r">Tiros/PJ</th><th class="r">Al arco/PJ</th><th class="r">≥1 al arco</th><th class="r" title="Cuota de Rushbet a 1 o más remates al arco (y a 2 o más, en pequeño)">Cuota</th><th class="r">≥2 tiros</th><th class="r">Marca</th>${m.state !== "pre" ? "<th>Hoy</th>" : ""}</tr></thead><tbody>
+      ${rows.slice(0, 16).map(x => `<tr><td>${esc(x.p.name)}<br><span class="mini">${esc(x.team.abbr)} · ${x.p.apps} PJ${x.p.inj ? " · lesión" : ""}</span></td><td class="r num">${x.s.toFixed(2)}</td><td class="r num">${x.g.toFixed(2)}</td>
+        <td class="r num pct${x.p1sog >= 0.6 ? " hi" : ""}">${pct(x.p1sog)}</td><td class="r nowrap">${shotOddCell(x, true)}</td><td class="r num pct${x.p2s >= 0.6 ? " hi" : ""}">${pct(x.p2s)}</td><td class="r num">${pct(x.pgoal)}</td>${m.state !== "pre" ? `<td class="mini">${todayCell(x)}</td>` : ""}</tr>`).join("")}
     </tbody></table></div>` : `<p class="loading">Todavía no hay tiros por jugador para estos equipos.</p>`;
   const follow = `<div class="follow">${[m.home, m.away].map(t => `<button type="button" class="star" data-fav="${esc(favKey(m, t))}" aria-pressed="${isFav(m, t)}">${isFav(m, t) ? "★ Siguiendo" : "☆ Seguir"} ${esc(t.name)}</button>`).join("")}</div>`;
   return `<div class="detail">
