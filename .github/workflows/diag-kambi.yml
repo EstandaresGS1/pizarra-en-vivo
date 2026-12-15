@@ -2,7 +2,7 @@ name: Diag Kambi (temporal)
 on:
   push:
     branches: [claude/project-thread-bxl38g]
-    paths: [scripts/diag_kambi.py, .github/workflows/diag-kambi.yml]
+    paths: [scripts/diag_kambi.py]
 jobs:
   d:
     runs-on: ubuntu-latest
