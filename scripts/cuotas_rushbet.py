@@ -6,6 +6,12 @@ Rushbet usa la plataforma Kambi, que publica su oferta de apuestas como JSON en
 coincida con uno de la app (mismo par de equipos y hora parecida), todas sus apuestas.
 Las cuotas quedan en el partido como  "rb": {"1": 2.10, "X": 3.40, "o25": 1.85, ...}
 con las mismas claves de mercado que usa la app, y la hora de lectura en "rbAt".
+Los remates al arco por jugador quedan en "rbp": {id_jugador_ESPN: {"1": cuota ≥1 al arco, "2": cuota ≥2}}.
+
+Rushbet quita o suspende apuestas cuando el partido empieza y las borra al terminar. Para que no
+desaparezcan, cada lectura se guarda en un archivo de memoria (RUSHBET_CACHE, por defecto
+data/cuotas/rushbet.json) y la última cuota antes del inicio queda en "rbPre": la app la usa
+cuando en juego falta una cuota y en los partidos terminados.
 
 Uso: python3 scripts/cuotas_rushbet.py data
 Si Kambi no responde (bloqueo de red o de país), no se toca nada y el script sale bien:
@@ -41,6 +47,8 @@ KAMBI = {"eng.1": ("england", ["premier league"]), "esp.1": ("spain", ["la liga"
          "col.1": ("colombia", ["liga dimayor", "primera a", "liga betplay", "liga betplay dimayor", "primera a, clausura", "primera a, apertura"])}
 LIGAS = list(KAMBI)
 HOST = None  # el primero que responda
+CACHE = os.environ.get("RUSHBET_CACHE") or os.path.join(DATA, "cuotas", "rushbet.json")
+GUARDAR_DIAS = 3  # días que se guardan las cuotas de un partido después de jugado
 
 
 def get(path):
@@ -136,17 +144,25 @@ def line_key(line):
 
 def parse_offers(offers, home, away):
     """Convierte las apuestas de Kambi a las claves de mercado de la app."""
-    rb = {}
+    rb, players = {}, {}
 
     def put(k, o):
         if k and k not in rb and fnum(o.get("odds")):
             rb[k] = fnum(o["odds"])
 
     for bo in offers:
-        if bo.get("suspended") or (bo.get("betOfferType") or {}).get("englishName") == "Player Occurrence Line":
+        if bo.get("suspended"):
             continue
-        crit = ((bo.get("criterion") or {}).get("englishLabel") or "").strip().lower()
+        crit = ((bo.get("criterion") or {}).get("englishLabel") or "").strip().lower().replace("’", "'")
         outs = [o for o in bo.get("outcomes") or [] if o.get("status", "OPEN") == "OPEN"]
+        if (bo.get("betOfferType") or {}).get("englishName") == "Player Occurrence Line":
+            # remates al arco del jugador en todo el partido: línea 0.5 = al menos 1, 1.5 = al menos 2
+            if crit.startswith("player's shots on target") and "half" not in crit:
+                for o in outs:
+                    n = {500: "1", 1500: "2"}.get(o.get("line"))
+                    if o.get("type") == "OT_OVER" and n and o.get("participant") and fnum(o.get("odds")):
+                        players.setdefault((o["participant"], o.get("eventParticipantId")), {})[n] = fnum(o["odds"])
+            continue
         if crit in ("full time", "match odds", "1x2"):
             for o in outs:
                 put({"OT_ONE": "1", "OT_CROSS": "X", "OT_TWO": "2"}.get(o.get("type")), o)
@@ -207,7 +223,106 @@ def parse_offers(offers, home, away):
                     put("f" + str(x), o)
                 elif o.get("type") == "OT_UNDER" and x == 25.5:
                     put("fu255", o)
-    return rb
+    return rb, players
+
+
+def home_participant(offers):
+    """Id de Kambi del equipo local (sale del 1X2)."""
+    for bo in offers:
+        if ((bo.get("criterion") or {}).get("englishLabel") or "").strip().lower() in ("full time", "match odds", "1x2"):
+            for o in bo.get("outcomes") or []:
+                if o.get("type") == "OT_ONE" and o.get("participantId"):
+                    return o["participantId"]
+    return None
+
+
+def pname(name):
+    s = unicodedata.normalize("NFD", name or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z ]", " ", s).split()
+
+
+def match_player(name, rows):
+    """Busca en la plantilla de ESPN (filas [id, nombre, ...]) al jugador que Kambi llama `name`."""
+    a = pname(name)
+    if not a:
+        return None
+    best, score, tie = None, 0.0, False
+    for r in rows:
+        b = pname(r[1])
+        if not b:
+            continue
+        if a == b:
+            return str(r[0])
+        sc = difflib.SequenceMatcher(None, " ".join(a), " ".join(b)).ratio()
+        if a[-1] == b[-1] and (len(a) == 1 or len(b) == 1 or a[0][0] == b[0][0]):
+            sc = max(sc, 0.9)  # mismo apellido e inicial (p. ej. "Vini Jr." vs "Vinicius Junior" no entra; "B. Saka" sí)
+        elif set(a) & set(b) and (set(a) <= set(b) or set(b) <= set(a)):
+            sc = max(sc, 0.88)  # un nombre contiene al otro: "Rodrygo" / "Rodrygo Goes"
+        if sc > score:
+            best, score, tie = str(r[0]), sc, False
+        elif sc == score and sc >= 0.85:
+            tie = True  # dos jugadores igual de parecidos: mejor no adivinar
+    return best if score >= 0.85 and not tie else None
+
+
+def player_odds(players, home_pid, m, rosters):
+    """Pasa {(nombre, equipo Kambi): cuotas} a {id_jugador_ESPN: cuotas}."""
+    out = {}
+    for (name, team_pid), odds in players.items():
+        sides = ["home", "away"]
+        if home_pid and team_pid:
+            sides = ["home"] if team_pid == home_pid else ["away"]
+        for side in sides:
+            pid = match_player(name, rosters.get(str(m[side]["id"])) or [])
+            if pid:
+                out[pid] = odds
+                break
+    return out
+
+
+def load_cache():
+    try:
+        with open(CACHE) as fh:
+            return json.load(fh)
+    except Exception:  # noqa
+        return {}
+
+
+def save_cache(cache):
+    limit = datetime.datetime.now(datetime.timezone.utc).timestamp() - GUARDAR_DIAS * 86400
+    keep = {k: v for k, v in cache.items() if v.get("date") and ts(v["date"]) >= limit}
+    os.makedirs(os.path.dirname(CACHE) or ".", exist_ok=True)
+    with open(CACHE, "w") as fh:
+        json.dump(keep, fh, ensure_ascii=False, separators=(",", ":"))
+
+
+def apply_odds(m, fresh, fresh_p, now, cache):
+    """Junta lo leído ahora con lo guardado y deja en el partido rb, rbPre, rbp y rbAt."""
+    c = cache.setdefault(str(m["id"]), {})
+    c["date"] = m.get("date")
+    if fresh:
+        c["rb"], c["rbAt"] = fresh, now
+        if m.get("state") == "pre":
+            # antes del inicio: lo nuevo manda, y lo que Rushbet quitó un rato se conserva
+            c["pre"] = {**(c.get("pre") or {}), **fresh}
+            c["preAt"] = now
+    if fresh_p and m.get("state") == "pre":
+        c["rbp"] = {**(c.get("rbp") or {}), **fresh_p}
+    for k in ("rb", "rbAt", "rbPre", "rbPreAt", "rbp"):
+        m.pop(k, None)
+    if m.get("state") == "pre":
+        if c.get("pre"):
+            m["rb"], m["rbAt"] = c["pre"], c.get("preAt")
+    else:
+        if fresh and m.get("state") == "in":
+            m["rb"], m["rbAt"] = fresh, now
+        if c.get("pre"):
+            m["rbPre"], m["rbPreAt"] = c["pre"], c.get("preAt")
+    if fresh_p and m.get("state") != "post":
+        m["rbp"] = {**(c.get("rbp") or {}), **fresh_p}
+    elif c.get("rbp"):
+        m["rbp"] = c["rbp"]
+    return bool(m.get("rb") or m.get("rbPre"))
 
 
 def league_paths():
@@ -234,6 +349,30 @@ def league_events(path):
     return [e["event"] for e in j.get("events") or [] if (e.get("event") or {}).get("homeName")]
 
 
+def read_league(lg, doc, path):
+    """Lee de Kambi las cuotas de los partidos de una liga. Devuelve {id_partido: (rb, jugadores, local)}."""
+    matches = [m for m in doc.get("matches") or [] if m.get("state") != "post"]
+    if not matches:
+        return {}
+    events = league_events(path)
+    pairs = match_events(matches, events)
+
+    def offers(item):
+        mid, ev = item
+        try:
+            j = get(f"betoffer/event/{ev['id']}.json")
+            bos = j.get("betOffers") or []
+            rb, pl = parse_offers(bos, ev.get("homeName", ""), ev.get("awayName", ""))
+            return mid, (rb, pl, home_participant(bos))
+        except Exception as e:  # noqa
+            print(f"Rushbet {lg} {ev.get('name')}: sin apuestas ({e})")
+            return mid, None
+    with cf.ThreadPoolExecutor(6) as ex:
+        got = {k: v for k, v in ex.map(offers, pairs.items()) if v}
+    print(f"Rushbet {lg}: {len(matches)} por jugar o en juego, {len(events)} en Rushbet, {len(pairs)} emparejados, {len(got)} leídos")
+    return got
+
+
 def main():
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     docs = {}
@@ -245,49 +384,42 @@ def main():
     if not docs:
         print("Rushbet: no hay datos de ligas para completar.")
         return
-    total = 0
+    cache = load_cache()
+    print(f"Rushbet: {len(cache)} partidos en la memoria de cuotas.")
     try:
         paths = league_paths()
+        print("Rushbet: ligas encontradas " + ", ".join(f"{k}={v}" for k, v in paths.items()))
     except Exception as e:  # noqa
-        print(f"::warning::Rushbet: no se pudo leer la oferta ({e}); esta vez no hay cuotas.")
-        return
-    print("Rushbet: ligas encontradas " + ", ".join(f"{k}={v}" for k, v in paths.items()))
+        print(f"::warning::Rushbet: no se pudo leer la oferta ({e}); se usan las cuotas guardadas.")
+        paths = None
+    total = jug = 0
     for lg, doc in docs.items():
-        matches = [m for m in doc.get("matches") or [] if m.get("state") != "post"]
-        if not matches:
-            continue
-        if lg not in paths:
-            print(f"::warning::Rushbet {lg}: la liga no aparece en la oferta")
-            continue
-        try:
-            events = league_events(paths[lg])
-        except Exception as e:  # noqa
-            print(f"::warning::Rushbet {lg}: no se pudo leer la lista de partidos ({e})")
-            continue
-        pairs = match_events(matches, events)
-
-        def offers(item):
-            mid, ev = item
-            try:
-                j = get(f"betoffer/event/{ev['id']}.json")
-                return mid, parse_offers(j.get("betOffers") or [], ev.get("homeName", ""), ev.get("awayName", ""))
-            except Exception as e:  # noqa
-                print(f"Rushbet {lg} {ev.get('name')}: sin apuestas ({e})")
-                return mid, None
-        with cf.ThreadPoolExecutor(6) as ex:
-            got = dict(ex.map(offers, pairs.items()))
+        got = {}
+        if paths is not None:
+            if lg not in paths:
+                if any(m.get("state") != "post" for m in doc.get("matches") or []):
+                    print(f"::warning::Rushbet {lg}: la liga no aparece en la oferta")
+            else:
+                try:
+                    got = read_league(lg, doc, paths[lg])
+                except Exception as e:  # noqa
+                    print(f"::warning::Rushbet {lg}: no se pudo leer la lista de partidos ({e})")
+        rosters = doc.get("rosters") or {}
         n = 0
         for m in doc.get("matches") or []:
-            rb = got.get(m["id"])
-            if rb:
-                m["rb"] = rb
-                m["rbAt"] = now
+            rb, pl, home_pid = got.get(m["id"]) or (None, None, None)
+            rbp = player_odds(pl, home_pid, m, rosters) if pl else None
+            if pl:
+                print(f"  {m['home']['name']} - {m['away']['name']}: remates de {len(rbp)} de {len(pl)} jugadores emparejados")
+            if apply_odds(m, rb, rbp, now, cache):
                 n += 1
-        doc["rbAt"] = now
+            jug += len(m.get("rbp") or {})
+        if paths is not None:
+            doc["rbAt"] = now
         total += n
-        print(f"Rushbet {lg}: {len(matches)} por jugar o en juego, {len(events)} en Rushbet, {len(pairs)} emparejados, {n} con cuotas")
         with open(os.path.join(DATA, lg + ".json"), "w") as fh:
             json.dump(doc, fh, ensure_ascii=False, separators=(",", ":"))
+    save_cache(cache)
     lp = os.path.join(DATA, "ligas.json")
     if os.path.exists(lp):
         with open(lp) as fh:
@@ -295,7 +427,7 @@ def main():
         all_["ligas"] = [docs.get(d.get("lg"), d) for d in all_.get("ligas") or []]
         with open(lp, "w") as fh:
             json.dump(all_, fh, ensure_ascii=False, separators=(",", ":"))
-    print(f"Rushbet: {total} partidos con cuotas (servidor {HOST}).")
+    print(f"Rushbet: {total} partidos con cuotas y {jug} jugadores con cuota de remates (servidor {HOST}).")
 
 
 if __name__ == "__main__":
