@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f6b45">
-<meta name="description" content="Partidos del día de las mejores ligas de Europa, la Champions, la Europa League, la Conference y el fútbol colombiano con marcador en vivo, probabilidades por mercado y tiros por jugador.">
+<meta name="description" content="Partidos del día de las ligas de primera división, copas y supercopas de todo el mundo, con marcador en vivo, probabilidades por mercado y tiros por jugador.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -112,6 +112,12 @@ td.r,th.r{text-align:right}
 .filters{display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .frow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .frow > .lab{font-size:.75rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;min-width:58px}
+.comps summary{cursor:pointer;font-size:.85rem;padding:4px 0}
+.comps .lab{font-size:.75rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.comps[open] summary{margin-bottom:6px}
+.reg{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.reg-h{background:none;border:0;padding:0;font-weight:600;font-size:.85rem;text-align:left;width:max-content;max-width:100%}
+.reg-h span{color:var(--accent);font-weight:500;text-decoration:underline;margin-left:6px;font-size:.8rem}
 .search{flex:1 1 220px;min-width:0;display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
 .search input{flex:1;min-width:0;border:0;background:transparent;font:inherit;color:inherit;outline:none}
 .chip .n{opacity:.7;margin-left:4px;font-variant-numeric:tabular-nums}
@@ -183,12 +189,9 @@ footer p{margin:0;max-width:75ch}
   <header class="top">
     <div class="brand">
       <h1>Pizarra en vivo</h1>
-      <small>Top 5 de Europa · probabilidades, marcadores y tiros por jugador · hora de Bogotá</small>
+      <small>Ligas, copas y supercopas · probabilidades, marcadores y tiros por jugador · hora de Bogotá</small>
     </div>
     <div class="controls">
-      <label for="sel-leagues">Ligas
-        <select id="sel-leagues"><option value="5" selected>Top 5</option><option value="10">Top 10</option></select>
-      </label>
       <button type="button" class="btn" id="btn-refresh">↻ Actualizar</button>
     </div>
     <div class="acct" id="acct" hidden></div>
@@ -205,7 +208,12 @@ footer p{margin:0;max-width:75ch}
     </div>
     <div class="frow"><span class="lab">Fecha</span><div class="chips" id="f-date"></div></div>
     <div class="frow"><span class="lab">Estado</span><div class="chips" id="f-state"></div></div>
-    <div class="frow"><span class="lab">Liga</span><div class="chips" id="f-league"></div></div>
+    <div class="frow"><span class="lab">Tipo</span><div class="chips" id="f-tipo"></div></div>
+    <details class="comps" id="f-comps">
+      <summary><span class="lab">Competiciones</span> <span id="f-comps-sum"></span></summary>
+      <div class="chips" id="f-presets"></div>
+      <div id="f-league"></div>
+    </details>
   </section>
 
   <section class="section" id="sec-top">
@@ -237,8 +245,8 @@ footer p{margin:0;max-width:75ch}
   </section>
 
   <footer>
-    <p>Datos: marcadores, estadísticas, tabla y plantillas de <span id="fuente">API-Football</span>. La columna «Modelo» sale de un modelo de Poisson con los goles a favor y en contra de cada equipo en su liga, con ventaja de local. La columna «Mercado», cuando aparece, es la probabilidad implícita en la cuota, sin el margen.</p>
-    <p>Córners, faltas y tarjetas salen del promedio de los últimos 10 partidos de liga de cada equipo, a favor y en contra, con un modelo de Poisson; en juego se suma lo que ya pasó. Las tarjetas cuentan amarillas y rojas por igual. El hándicap es de goles con línea .5 (−1.5 = gana por 2 o más).</p>
+    <p>Datos: marcadores, estadísticas, tabla y plantillas de <span id="fuente">API-Football</span>. La columna «Modelo» sale de un modelo de Poisson con los goles a favor y en contra de cada equipo en su liga, con ventaja de local; en copas sin tabla usa los goles de sus últimos 10 partidos. La columna «Mercado», cuando aparece, es la probabilidad implícita en la cuota, sin el margen.</p>
+    <p>Córners, faltas y tarjetas salen del promedio de los últimos 10 partidos de cada equipo (en liga, solo los de esa liga; en copas, los de cualquier competición), a favor y en contra, con un modelo de Poisson; en juego se suma lo que ya pasó. Las tarjetas cuentan amarillas y rojas por igual. El hándicap es de goles con línea .5 (−1.5 = gana por 2 o más).</p>
     <p>Los tiros por jugador son promedios de la temporada de liga por partido jugado, entrando desde el banco incluido, así que los titulares fijos salen algo por debajo de lo real. Son tendencias de los datos, no garantías.</p>
     <p>La columna «Rushbet» es la cuota decimal que paga Rushbet por ese mercado cuando se pudo leer; en verde, si la probabilidad del modelo por la cuota da más de 1.05 (el modelo cree que paga de más). Con «+» armas una combinada: la cuota final es el producto de las cuotas y la probabilidad del modelo es el producto de las probabilidades, suponiendo que los partidos no dependen entre sí. Confirma siempre la cuota en Rushbet antes de apostar.</p>
     <p>Los datos se actualizan solos cada 15 minutos y la app los vuelve a leer cada 2 minutos mientras está abierta.</p>
@@ -255,20 +263,15 @@ footer p{margin:0;max-width:75ch}
 <script>
 "use strict";
 
-const LEAGUES_5 = [
-  {code:"eng.1", name:"Premier League"}, {code:"esp.1", name:"LaLiga"}, {code:"ita.1", name:"Serie A"},
-  {code:"ger.1", name:"Bundesliga"}, {code:"fra.1", name:"Ligue 1"}
+/* Las competiciones no se listan aquí: cada documento de datos trae su nombre, tipo, región y orden (scripts/competiciones.py). */
+const TOP5 = ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1"];
+const PRESETS = [
+  ["Top 5 de Europa", TOP5],
+  ["Top 10 de Europa", TOP5.concat(["ned.1", "por.1", "bel.1", "tur.1", "sco.1"])],
+  ["Copas de la UEFA", ["uefa.champions", "uefa.europa", "uefa.europa.conf", "uefa.champions_qual", "uefa.europa_qual", "uefa.europa.conf_qual", "uefa.super_cup"]],
+  ["Colombia", ["col.1", "col.copa", "col.superliga"]]
 ];
-const LEAGUES_10 = LEAGUES_5.concat([
-  {code:"ned.1", name:"Eredivisie"}, {code:"por.1", name:"Primeira Liga"}, {code:"bel.1", name:"Pro League (Bélgica)"},
-  {code:"tur.1", name:"Süper Lig"}, {code:"sco.1", name:"Premiership (Escocia)"}
-]);
-/* copas europeas y fútbol colombiano: se muestran siempre, con Top 5 o Top 10 */
-const LEAGUES_EXTRA = [
-  {code:"uefa.champions", name:"Champions League"}, {code:"uefa.europa", name:"Europa League"},
-  {code:"uefa.europa.conf", name:"Conference League"}, {code:"col.1", name:"Liga BetPlay (Colombia)"}
-];
-const LEAGUES_ALL = LEAGUES_EXTRA.concat(LEAGUES_10);
+const TIPOS = [["all", "Todos"], ["liga", "Ligas"], ["copa", "Copas"], ["supercopa", "Supercopas"], ["selecciones", "Selecciones"]];
 const TZ = "America/Bogota";
 
 /* ---------- utilidades ---------- */
@@ -280,23 +283,32 @@ const store = {
   get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
   set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 };
+/* crear un formateador es lento y con cientos de partidos se nota: se crea una vez y el día de cada fecha se recuerda */
+const DAY_FMT = new Intl.DateTimeFormat("en-CA", {timeZone: TZ, year:"numeric", month:"2-digit", day:"2-digit"}), dayMemo = new Map();
+const dayStr = d => DAY_FMT.format(d).replace(/-/g, "");
 function ymd(offsetDays){
-  const d = new Date(Date.now() + offsetDays * 864e5);
-  const p = new Intl.DateTimeFormat("en-CA", {timeZone: TZ, year:"numeric", month:"2-digit", day:"2-digit"}).format(d);
-  return p.replace(/-/g, "");
+  const t = Math.floor(Date.now() / 6e4) * 6e4 + offsetDays * 864e5; // al minuto, para reutilizar el resultado
+  if (dayMemo.size > 5000) dayMemo.clear();
+  if (!dayMemo.has(t)) dayMemo.set(t, dayStr(new Date(t)));
+  return dayMemo.get(t);
 }
-const fmtTime = iso => new Intl.DateTimeFormat("es-CO", {timeZone: TZ, hour:"2-digit", minute:"2-digit", hour12:false}).format(new Date(iso));
+const TIME_FMT = new Intl.DateTimeFormat("es-CO", {timeZone: TZ, hour:"2-digit", minute:"2-digit", hour12:false});
+const fmtTime = iso => TIME_FMT.format(new Date(iso));
 const fmtClock = ms => new Intl.DateTimeFormat("es-CO", {timeZone: TZ, hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false}).format(new Date(ms));
 
 /* ---------- modelo ---------- */
 const pois = (k, l) => { let p = Math.exp(-l); for (let i = 1; i <= k; i++) p *= l / i; return p; };
 function teamLambdas(m, st){
-  const H = st && st[m.home.id], A = st && st[m.away.id];
-  if (!H || !A || !H.gp || !A.gp) return {lh: 1.45, la: 1.15, fromTable: false};
-  let gf = 0, gp = 0; Object.values(st).forEach(t => { gf += t.gf; gp += t.gp; });
+  let H = st && st[m.home.id], A = st && st[m.away.id], base = "tabla", gf = 0, gp = 0;
+  if (!H || !A || !H.gp || !A.gp) {
+    // copas sin tabla: goles de los últimos 10 partidos de cada equipo
+    const ts = state.teamStats[m.lg] || {}, form = t => t && t.n >= 3 ? {gf: t.gf, ga: t.ga, gp: t.n} : null;
+    H = form(ts[m.home.id]); A = form(ts[m.away.id]); base = "forma";
+    if (!H || !A) return {lh: 1.45, la: 1.15, base: null};
+  } else Object.values(st).forEach(t => { gf += t.gf; gp += t.gp; });
   const avg = gp ? gf / gp : 1.35; const k = 3;
   const att = t => ((t.gf + k * avg) / (t.gp + k)) / avg, def = t => ((t.ga + k * avg) / (t.gp + k)) / avg;
-  return {lh: avg * att(H) * def(A) * 1.12, la: avg * att(A) * def(H) * 0.9, fromTable: true};
+  return {lh: avg * att(H) * def(A) * 1.12, la: avg * att(A) * def(H) * 0.9, base};
 }
 function minuteOf(m){
   if (m.state === "pre") return 0;
@@ -305,13 +317,22 @@ function minuteOf(m){
   const n = parseInt(String(m.clock || "").replace(/[^\d+]/g, "").split("+")[0], 10);
   return isNaN(n) ? (m.period >= 2 ? 60 : 20) : n;
 }
+/* el cálculo se guarda por partido: al llegar datos nuevos el partido es otro objeto y se calcula de nuevo */
+const mkCache = new WeakMap();
 function markets(m, st){
-  const {lh, la, fromTable} = teamLambdas(m, st);
+  let r = mkCache.get(m);
+  if (!r) { r = calcMarkets(m, st); mkCache.set(m, r); }
+  return r;
+}
+const poisVec = (n, l) => { const v = [Math.exp(-l)]; for (let i = 1; i < n; i++) v.push(v[i - 1] * l / i); return v; };
+function calcMarkets(m, st){
+  const {lh, la, base} = teamLambdas(m, st);
   const min = minuteOf(m); const rem = m.state === "post" ? 0 : Math.max(0.02, (95 - Math.min(min, 93)) / 95);
   const ch = m.state === "pre" ? 0 : (parseInt(m.home.score, 10) || 0), ca = m.state === "pre" ? 0 : (parseInt(m.away.score, 10) || 0);
   const N = 11, r = {"1":0,"X":0,"2":0, btts:0, hs:0, as:0, o15:0, o25:0, o35:0, hm15:0, hm25:0, hp15:0, am15:0, am25:0, ap15:0};
+  const vh = poisVec(N, lh * rem), va = poisVec(N, la * rem);
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const p = (rem ? pois(i, lh * rem) : (i === 0 ? 1 : 0)) * (rem ? pois(j, la * rem) : (j === 0 ? 1 : 0));
+    const p = vh[i] * va[j];
     if (!p) continue;
     const h = ch + i, a = ca + j, t = h + a;
     if (h > a) r["1"] += p; else if (h === a) r["X"] += p; else r["2"] += p;
@@ -348,7 +369,7 @@ function markets(m, st){
   if (ex) list.push(...ex.list);
   const bk = bookProbs(m);
   list.forEach(x => { x.book = bk ? bk[x.k] : null; const o = rbOdd(m, x.k); x.odd = o.odd; x.oddPre = o.pre; });
-  return {list, lh, la, fromTable, rem, ex};
+  return {list, lh, la, base, rem, ex};
 }
 /* cuota de Rushbet: la actual, o la última antes del inicio (Rushbet quita apuestas en juego y al terminar) */
 function rbOdd(m, k){
@@ -361,8 +382,9 @@ const poisCdf = (k, l) => { if (k < 0) return 0; let s = 0; for (let i = 0; i <=
 const pOver = (line, cur, lam) => 1 - poisCdf(Math.floor(line) - cur, lam);
 function teamAvg(t){
   if (!t || !t.n) return null;
-  return {n: t.n, cf: t.nc ? t.cf / t.nc : null, ca: t.nc ? t.ca / t.nc : null, ff: t.nf ? t.ff / t.nf : null, fa: t.nf ? t.fa / t.nf : null,
-    kf: (t.yf + t.rf) / t.n, ka: (t.ya + t.ra) / t.n, yf: t.yf / t.n, rf: t.rf / t.n};
+  const nk = t.nk ?? t.n, avg = (v, n) => n >= 3 ? v / n : null; // con menos de 3 partidos con dato no hay promedio
+  return {n: t.n, cf: avg(t.cf, t.nc), ca: avg(t.ca, t.nc), ff: avg(t.ff, t.nf), fa: avg(t.fa, t.nf),
+    kf: avg(t.yf + t.rf, nk), ka: avg(t.ya + t.ra, nk), yf: avg(t.yf, nk), rf: avg(t.rf, nk)};
 }
 function extraMarkets(m, rem){
   const ts = state.teamStats[m.lg] || {}; const H = teamAvg(ts[m.home.id]), A = teamAvg(ts[m.away.id]);
@@ -374,10 +396,10 @@ function extraMarkets(m, rem){
     const LH = lh * rem, LA = la * rem, cur = cH + cA, L = LH + LA; exp.corners = [lh, la];
     [7.5, 8.5, 9.5, 10.5, 11.5].forEach(x => list.push({k:"c" + x, cat:"Córners", label:"Más de " + x + " córners", p: pOver(x, cur, L)}));
     list.push({k:"cu115", cat:"Córners", label:"Menos de 11.5 córners", p: 1 - pOver(11.5, cur, L)});
-    let pH = 0, pA = 0; for (let i = 0; i < 25; i++) for (let j = 0; j < 25; j++) { const p = pois(i, LH) * pois(j, LA); if (cH + i > cA + j) pH += p; else if (cH + i < cA + j) pA += p; }
+    const vH = poisVec(25, LH), vA = poisVec(25, LA); let pH = 0, pA = 0; for (let i = 0; i < 25; i++) for (let j = 0; j < 25; j++) { const p = vH[i] * vA[j]; if (cH + i > cA + j) pH += p; else if (cH + i < cA + j) pA += p; }
     list.push({k:"cmh", cat:"Córners", label:"Más córners: " + hn, p:pH}, {k:"cma", cat:"Córners", label:"Más córners: " + an, p:pA});
   }
-  {
+  if (H.kf != null && A.kf != null) {
     const lh = (H.kf + A.ka) / 2, la = (A.kf + H.ka) / 2; const kH = num(m.home.stats.yc) + num(m.home.stats.rc), kA = num(m.away.stats.yc) + num(m.away.stats.rc);
     const LH = lh * rem, LA = la * rem, cur = kH + kA, L = LH + LA; exp.cards = [lh, la];
     [2.5, 3.5, 4.5, 5.5].forEach(x => list.push({k:"k" + x, cat:"Tarjetas", label:"Más de " + x + " tarjetas", p: pOver(x, cur, L)}));
@@ -407,16 +429,16 @@ function bookProbs(m){
 
 /* ---------- estado ---------- */
 const state = {
-  nLeagues: store.get("pz.n", 5), matches: {}, standings: {}, teamStats: {}, rosters: {}, summaries: {}, updated: {},
-  open: new Set(), topFilter: "Todos", fState: store.get("pz.fs", "all"), fDate: store.get("pz.fd", "0"), fLeague: store.get("pz.fl", "all"), fFav: store.get("pz.ff", false), q: "",
+  comps: {}, matches: {}, standings: {}, teamStats: {}, rosters: {}, summaries: {}, updated: {},
+  open: new Set(), topFilter: "Todos", fState: store.get("pz.fs", "all"), fDate: store.get("pz.fd", "0"), fTipo: store.get("pz.ft", "all"), fComps: new Set(store.get("pz.fc", [])), fFav: store.get("pz.ff", false), q: "",
   fav: new Set(store.get("pz.fav", [])), badLogo: new Set(), loaded: false, error: null, slow: false
 };
-const leagues = () => LEAGUES_EXTRA.concat(state.nLeagues === 10 ? LEAGUES_10 : LEAGUES_5);
+const leagues = () => Object.values(state.comps).sort((a, b) => a.orden - b.orden || a.name.localeCompare(b.name));
 /* ---------- filtros y favoritos ---------- */
 const favKey = (m, t) => m.lg + ":" + t.id;
 const isFav = (m, t) => state.fav.has(favKey(m, t));
 const norm = v => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const dayOf = m => new Intl.DateTimeFormat("en-CA", {timeZone: TZ, year:"numeric", month:"2-digit", day:"2-digit"}).format(new Date(m.date)).replace(/-/g, "");
+const dayOf = m => { if (!dayMemo.has(m.date)) dayMemo.set(m.date, dayStr(new Date(m.date))); return dayMemo.get(m.date); };
 const wd = off => { const t = new Intl.DateTimeFormat("es-CO", {timeZone: TZ, weekday:"short", day:"numeric"}).format(new Date(Date.now() + off * 864e5)).replace(".", ""); return t.charAt(0).toUpperCase() + t.slice(1); };
 const DATES = () => [["0", "Hoy"], ["1", "Mañana"], ["2", wd(2)], ["3", wd(3)], ["4", wd(4)], ["3d", "Próximos 5 días"]];
 const dateOk = (m, k) => k === "3d" ? dayOf(m) >= ymd(0) && dayOf(m) <= ymd(4) : dayOf(m) === ymd(+k);
@@ -424,36 +446,48 @@ const STATES = [["all", "Todos"], ["in", "En vivo"], ["pre", "Por jugar"], ["pos
 function passes(m, skip){
   if (skip !== "date" && !dateOk(m, state.fDate)) return false;
   if (skip !== "state" && state.fState !== "all" && m.state !== state.fState) return false;
-  if (skip !== "league" && state.fLeague !== "all" && m.lg !== state.fLeague) return false;
+  if (skip !== "tipo" && state.fTipo !== "all" && (state.comps[m.lg] || {}).tipo !== state.fTipo) return false;
+  if (skip !== "league" && state.fComps.size && !state.fComps.has(m.lg)) return false;
   if (state.fFav && !isFav(m, m.home) && !isFav(m, m.away)) return false;
   if (state.q) { const q = norm(state.q); if (![m.home.name, m.home.full, m.away.name, m.away.full].some(n => norm(n).includes(q))) return false; }
   return true;
 }
 function saveFav(){ store.set("pz.fav", [...state.fav]); if (window.onFavChange) window.onFavChange([...state.fav]); }
 function renderFilters(raw){
-  if (!leagues().some(l => l.code === state.fLeague)) state.fLeague = "all";
   $("f-date").innerHTML = DATES().map(([k, l]) => { const n = raw.filter(m => passes(m, "date") && dateOk(m, k)).length;
     return `<button type="button" class="chip" data-fd="${k}" aria-pressed="${state.fDate === k}">${esc(l)}<span class="n">${n}</span></button>`; }).join("");
   $("f-state").innerHTML = STATES.map(([k, l]) => { const n = raw.filter(m => passes(m, "state") && (k === "all" || m.state === k)).length;
     return `<button type="button" class="chip" data-fs="${k}" aria-pressed="${state.fState === k}">${esc(l)}<span class="n">${n}</span></button>`; }).join("");
-  const ls = [{code: "all", name: "Todas"}].concat(leagues());
-  $("f-league").innerHTML = ls.map(l => { const n = raw.filter(m => passes(m, "league") && (l.code === "all" || m.lg === l.code)).length;
-    return (l.code === "all" || n || state.fLeague === l.code) ? `<button type="button" class="chip" data-fl="${l.code}" aria-pressed="${state.fLeague === l.code}">${esc(l.name)}<span class="n">${n}</span></button>` : ""; }).join("");
+  $("f-tipo").innerHTML = TIPOS.map(([k, l]) => { const n = raw.filter(m => passes(m, "tipo") && (k === "all" || (state.comps[m.lg] || {}).tipo === k)).length;
+    return `<button type="button" class="chip" data-ft="${k}" aria-pressed="${state.fTipo === k}">${esc(l)}<span class="n">${n}</span></button>`; }).join("");
+  // competiciones: varias a la vez, agrupadas por región; solo las que tienen partidos con los demás filtros (o ya elegidas)
+  const count = {}; raw.forEach(m => { if (passes(m, "league")) count[m.lg] = (count[m.lg] || 0) + 1; });
+  const sel = state.fComps, shown = leagues().filter(l => count[l.code] || sel.has(l.code));
+  $("f-comps-sum").textContent = sel.size ? (sel.size <= 3 ? [...sel].map(lgName).join(", ") : sel.size + " elegidas") : `Todas (${shown.length} con partidos)`;
+  $("f-presets").innerHTML = `<button type="button" class="chip" data-fp="all" aria-pressed="${!sel.size}">Todas</button>` + PRESETS.map(([l, codes], i) =>
+    `<button type="button" class="chip" data-fp="${i}" aria-pressed="${sel.size === codes.length && codes.every(c => sel.has(c))}">${esc(l)}</button>`).join("");
+  $("f-league").innerHTML = [...new Set(shown.map(l => l.region))].map(reg => { const ls = shown.filter(l => l.region === reg), on = ls.every(l => sel.has(l.code));
+    return `<div class="reg"><button type="button" class="reg-h" data-fr="${esc(reg)}">${esc(reg)}<span>${on ? "quitar" : "elegir todas"}</span></button>
+      <div class="chips">${ls.map(l => `<button type="button" class="chip" data-fl="${esc(l.code)}" aria-pressed="${sel.has(l.code)}">${esc(l.name)}<span class="n">${count[l.code] || 0}</span></button>`).join("")}</div></div>`; }).join("")
+    || `<p class="note">No hay competiciones con partidos para estos filtros.</p>`;
   $("f-fav").setAttribute("aria-pressed", String(state.fFav));
   $("f-fav").textContent = "★ Mis equipos" + (state.fav.size ? " (" + state.fav.size + ")" : "");
-  $("f-clear").hidden = !(state.fDate !== "0" || state.fState !== "all" || state.fLeague !== "all" || state.fFav || state.q);
+  $("f-clear").hidden = !(state.fDate !== "0" || state.fState !== "all" || state.fTipo !== "all" || state.fComps.size || state.fFav || state.q);
 }
-const lgName = code => (LEAGUES_ALL.find(l => l.code === code) || {}).name || code;
+const lgName = code => (state.comps[code] || {}).name || code;
+function setComps(codes){ state.fComps = new Set(codes); store.set("pz.fc", [...state.fComps]); render(); }
 function findMatch(id){ for (const k in state.matches) { const m = state.matches[k].find(x => x.id === id); if (m) return m; } return null; }
 
 /* ---------- datos guardados (los escribe la actualización programada) ---------- */
 function ingest(doc){
   const lg = doc.lg; if (!lg) return;
+  if (lg === "_estado") { state.updatedAll = Date.parse(doc.updatedAt); state.date = doc.date; return; } // hora de la última lectura (Firestore)
+  state.comps[lg] = {code: lg, name: doc.name || lg, tipo: doc.tipo || (lg.startsWith("uefa.") ? "copa" : "liga"), region: doc.region || "Otras", orden: doc.orden ?? 999};
   state.matches[lg] = Array.isArray(doc.matches) ? doc.matches : [];
   state.standings[lg] = doc.standings || {};
   state.teamStats[lg] = doc.teamStats || {};
   state.updated[lg] = doc.updatedAt ? Date.parse(doc.updatedAt) : null;
-  state.date = doc.date;
+  if (!state.date || doc.date > state.date) state.date = doc.date;
   Object.entries(doc.rosters || {}).forEach(([tid, rows]) => {
     state.rosters[lg + ":" + tid] = (rows || []).map(r => ({id: String(r[0]), name: r[1], pos: r[2], apps: +r[3] || 0, subs: +r[4] || 0, shots: +r[5] || 0, sog: +r[6] || 0, goals: +r[7] || 0, inj: !!r[8]}));
   });
@@ -536,7 +570,7 @@ function openData(){
     state.loaded = true; state.error = null; render(); updateStatusLine();
   };
   const u = fb.db.collection("ligas").onSnapshot(snap => {
-    snap.forEach(d => { try { const j = JSON.parse(d.data().data); ingest(j); if (j.source) $("fuente").textContent = j.source; } catch(e){} });
+    snap.docChanges().forEach(({doc: d}) => { try { const j = JSON.parse(d.data().data); ingest(j); if (j.source) $("fuente").textContent = j.source; } catch(e){} });
     state.loaded = true; state.error = null; render(); updateStatusLine();
   }, e => { state.error = "No se pudieron leer los datos: " + errText(e); render(); updateStatusLine(); });
   fb.unsub.push(u);
@@ -633,7 +667,7 @@ function updateStatusLine(){
   if (!state.loaded) { setStatus("busy", state.slow ? "Los datos todavía no llegan. Revisa tu conexión." : "Cargando datos…"); return; }
   const ts = leagues().map(l => state.updated[l.code]).filter(Boolean);
   if (!ts.length) { setStatus("busy", "Todavía no hay datos guardados para hoy."); return; }
-  const last = Math.max(...ts), mins = Math.round((Date.now() - last) / 60000);
+  const last = Math.max(...ts, state.updatedAll || 0), mins = Math.round((Date.now() - last) / 60000);
   const today = ymd(0) === state.date;
   const txt = "Datos de las " + fmtTime(new Date(last).toISOString()) + " (hace " + (mins < 1 ? "menos de 1" : mins) + " min)" + (today ? "" : " · son de otro día") + " · se actualiza sola";
   setStatus(mins > 45 || !today ? "busy" : "on", txt);
@@ -665,6 +699,7 @@ function render(){
   const top = [];
   all.filter(m => m.state !== "post").forEach(m => {
     const st = state.standings[m.lg]; const mk = markets(m, st);
+    if (!mk.base) return; // sin datos de los equipos la probabilidad sería genérica
     mk.list.forEach(x => { if (x.p >= 0.7 && x.p < 0.995 && !(x.k === "1X" || x.k === "X2") && (state.topFilter === "Todos" || x.cat === state.topFilter)) top.push({m, x}); });
   });
   top.sort((a, b) => b.x.p - a.x.p);
@@ -693,9 +728,8 @@ function render(){
   $("leagues").innerHTML = leagues().map(l => {
     const ms = all.filter(m => m.lg === l.code).sort((a, b) => favFirst(a) - favFirst(b) || (a.state === "in" ? -1 : 0) - (b.state === "in" ? -1 : 0) || a.date.localeCompare(b.date));
     const err = null;
-    if ((filtered || state.fDate !== "0") && !ms.length) return "";
-    if (!ms.length && !err) return state.matches[l.code] ? `<div class="league"><h2>${esc(l.name)} <span>sin partidos este día</span></h2></div>` : "";
-    return `<div class="league"><h2>${esc(l.name)} <span>${ms.length} partidos</span></h2>
+    if (!ms.length) return "";
+    return `<div class="league"><h2>${esc(l.name)} <span>${ms.length} partido${ms.length === 1 ? "" : "s"}</span></h2>
       ${err ? `<div class="banner" data-kind="error">${esc(err)}</div>` : ""}
       ${ms.map(m => matchHtml(m)).join("")}</div>`;
   }).join("") || `<p class="loading">${emptyText()}</p>`;
@@ -705,8 +739,8 @@ function render(){
 function emptyText(){
   if (state.error) return state.error;
   if (!state.loaded) return "Cargando partidos…";
-  if (leagues().some(l => (state.matches[l.code] || []).length)) return state.fFav && !state.fav.size ? "Todavía no sigues equipos. Abre un partido y toca ★ Seguir." : "Ningún partido coincide con los filtros.";
-  return "No hay partidos de estas ligas en esa fecha.";
+  if (leagues().some(l => (state.matches[l.code] || []).some(m => dateOk(m, state.fDate)))) return state.fFav && !state.fav.size ? "Todavía no sigues equipos. Abre un partido y toca ★ Seguir." : "Ningún partido coincide con los filtros.";
+  return "No hay partidos en esa fecha.";
 }
 function matchHtml(m){
   const st = state.standings[m.lg]; const mk = markets(m, st); const g = k => mk.list.find(x => x.k === k);
@@ -732,13 +766,13 @@ function matchHtml(m){
 
 function avgBox(m, mk){
   const ex = mk.ex; if (!ex) return `<div><h3>Córners, faltas y tarjetas</h3><p class="note">Sin historial de estos equipos todavía.</p></div>`;
-  const f = v => v == null ? "–" : v.toFixed(1), H = ex.H, A = ex.A, e = ex.exp;
+  const f = (v, n = 1) => v == null ? "–" : v.toFixed(n), H = ex.H, A = ex.A, e = ex.exp;
   const row = (l, a, b) => `<span>${l}</span><span>${a}</span><span>${b}</span>`;
   return `<div><h3>Córners, faltas y tarjetas</h3><div class="kv num">
       <span class="h">Por partido (últimos ${Math.min(H.n, A.n)})</span><span class="h">${esc(m.home.abbr)}</span><span class="h">${esc(m.away.abbr)}</span>
       ${row("Córners a favor", f(H.cf), f(A.cf))}${row("Córners en contra", f(H.ca), f(A.ca))}
       ${row("Faltas cometidas", f(H.ff), f(A.ff))}${row("Faltas recibidas", f(H.fa), f(A.fa))}
-      ${row("Amarillas", f(H.yf), f(A.yf))}${row("Rojas", H.rf.toFixed(2), A.rf.toFixed(2))}
+      ${row("Amarillas", f(H.yf), f(A.yf))}${row("Rojas", f(H.rf, 2), f(A.rf, 2))}
       ${e.corners ? row("Córners esperados hoy", f(e.corners[0]), f(e.corners[1])) : ""}
       ${e.fouls ? row("Faltas esperadas hoy", f(e.fouls[0]), f(e.fouls[1])) : ""}
       ${e.cards ? row("Tarjetas esperadas hoy", f(e.cards[0]), f(e.cards[1])) : ""}
@@ -759,7 +793,7 @@ function detailHtml(m, mk, st){
       <span>Goles en contra / PJ</span><span>${H && H.gp ? (H.ga / H.gp).toFixed(2) : "–"}</span><span>${A && A.gp ? (A.ga / A.gp).toFixed(2) : "–"}</span>
       <span>Últimos 5</span><span>${formHtml(m.home.form)}</span><span>${formHtml(m.away.form)}</span>
       <span>Goles esperados hoy</span><span>${mk.lh.toFixed(2)}</span><span>${mk.la.toFixed(2)}</span>
-    </div>${mk.fromTable ? "" : `<p class="note">Sin tabla de posiciones: el modelo usa promedios generales.</p>`}</div>`;
+    </div>${mk.base === "tabla" ? "" : `<p class="note">${mk.base ? "Sin tabla de posiciones: el modelo usa los goles de los últimos partidos de cada equipo, sin ajustar por el nivel de los rivales." : "Sin datos suficientes de estos equipos: el modelo usa promedios generales, así que estas probabilidades no dicen nada de ellos."}</p>`}</div>`;
   const mkt = `<div class="tbl-wrap"><table><thead><tr><th>Mercado</th><th class="r">Modelo</th><th class="r">Mercado</th><th class="r">Rushbet</th><th class="c" title="Agregar a la combinada">+</th></tr></thead><tbody>
       ${mk.list.map(x => `<tr><td>${esc(x.label)}</td><td class="r num pct${x.p >= 0.7 ? " hi" : ""}">${pct(x.p)}</td><td class="r num">${x.book != null ? pct(x.book) : "–"}</td><td class="r">${oddCell(m, x)}</td><td class="c">${m.state === "post" ? "" : addBtn(m, x)}</td></tr>`).join("")}
     </tbody></table></div>${m.state === "in" ? `<p class="note">En juego: probabilidad del resultado final con el marcador actual y el ${esc(m.clock || "")}.</p>` : ""}${m.odds && m.odds.prov && m.state === "pre" ? `<p class="note">«Mercado» sale de las cuotas de ${esc(m.odds.prov)}.</p>` : ""}<p class="note">${rbNote(m)}</p>`;
@@ -892,12 +926,17 @@ document.addEventListener("click", e => {
   if (o) { const id = o.dataset.open; if (state.open.has(id)) state.open.delete(id); else state.open.add(id); render(); return; }
   const c = e.target.closest("[data-cat]"); if (c) { state.topFilter = c.dataset.cat; render(); return; }
   const fs = e.target.closest("[data-fs]"); if (fs) { state.fState = fs.dataset.fs; store.set("pz.fs", state.fState); render(); return; }
-  const fl = e.target.closest("[data-fl]"); if (fl) { state.fLeague = fl.dataset.fl; store.set("pz.fl", state.fLeague); render(); return; }
+  const ft = e.target.closest("[data-ft]"); if (ft) { state.fTipo = ft.dataset.ft; store.set("pz.ft", state.fTipo);
+    setComps([...state.fComps].filter(c => state.fTipo === "all" || (state.comps[c] || {}).tipo === state.fTipo)); return; }
+  const fl = e.target.closest("[data-fl]"); if (fl) { const c = fl.dataset.fl; setComps(state.fComps.has(c) ? [...state.fComps].filter(x => x !== c) : [...state.fComps, c]); return; }
+  const fr = e.target.closest("[data-fr]"); if (fr) { const cs = [...fr.parentNode.querySelectorAll("[data-fl]")].map(x => x.dataset.fl);
+    setComps(cs.every(c => state.fComps.has(c)) ? [...state.fComps].filter(c => !cs.includes(c)) : [...state.fComps, ...cs]); return; }
+  const fp = e.target.closest("[data-fp]"); if (fp) { state.fTipo = "all"; store.set("pz.ft", "all"); setComps(fp.dataset.fp === "all" ? [] : PRESETS[+fp.dataset.fp][1]); return; }
   const fd = e.target.closest("[data-fd]"); if (fd) { state.fDate = fd.dataset.fd; store.set("pz.fd", state.fDate); render(); return; }
   const fv = e.target.closest("[data-fav]"); if (fv) { const k = fv.dataset.fav; if (state.fav.has(k)) state.fav.delete(k); else state.fav.add(k); saveFav(); render(); return; }
   if (e.target.closest("#f-fav")) { state.fFav = !state.fFav; store.set("pz.ff", state.fFav); render(); return; }
-  if (e.target.closest("#f-clear")) { state.fDate = "0"; store.set("pz.fd", "0"); state.fState = "all"; state.fLeague = "all"; state.fFav = false; state.q = ""; $("q").value = "";
-    ["pz.fs", "pz.fl", "pz.ff"].forEach((k, i) => store.set(k, ["all", "all", false][i])); render(); return; }
+  if (e.target.closest("#f-clear")) { state.fDate = "0"; store.set("pz.fd", "0"); state.fState = "all"; state.fTipo = "all"; state.fComps = new Set(); state.fFav = false; state.q = ""; $("q").value = "";
+    ["pz.fs", "pz.ft", "pz.fc", "pz.ff"].forEach((k, i) => store.set(k, ["all", "all", [], false][i])); render(); return; }
 });
 let qT; $("q").addEventListener("input", e => { clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value.trim(); render(); }, 150); });
 document.addEventListener("error", e => { const t = e.target; if (t && t.dataset && t.dataset.logo) { state.badLogo.add(t.dataset.logo); clearTimeout(window._lr); window._lr = setTimeout(render, 50); } }, true);
@@ -908,8 +947,8 @@ $("btn-refresh").addEventListener("click", async e => {
   catch(err) { b.textContent = "Sin conexión"; }
   setTimeout(() => { b.disabled = false; b.textContent = "↻ Actualizar"; }, 2500);
 });
-$("sel-leagues").value = String(state.nLeagues);
-$("sel-leagues").addEventListener("change", e => { state.nLeagues = +e.target.value; store.set("pz.n", state.nLeagues); render(); updateStatusLine(); });
+$("f-comps").open = store.get("pz.fo", window.innerWidth > 640);
+$("f-comps").addEventListener("toggle", e => store.set("pz.fo", e.target.open));
 
 /* ---------- arranque ---------- */
 render(); updateStatusLine(); connect();

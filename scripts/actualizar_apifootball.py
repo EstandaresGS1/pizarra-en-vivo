@@ -8,6 +8,8 @@ Una vez al día por liga: tabla y lista de partidos jugados. Una vez al día por
 Las estadísticas de partidos terminados se guardan en data/af-cache y no se vuelven a pedir."""
 import json, sys, os, datetime, time, threading, concurrent.futures as cf, urllib.request, urllib.parse
 
+from competiciones import INFO
+
 API = "https://v3.football.api-sports.io"
 KEY = os.environ.get("API_FOOTBALL_KEY", "").strip()
 # código usado por la app -> (id de liga en API-Football, nombre)
@@ -254,7 +256,7 @@ def history(lg, lid, teams, done_today):
 
 
 def league(lg, lid, name, fixtures):
-    doc = {"lg": lg, "name": name, "date": TODAY.replace("-", ""), "source": "API-Football",
+    doc = {"lg": lg, **INFO[lg], "name": name, "date": TODAY.replace("-", ""), "source": "API-Football",
            "updatedAt": datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds") + "Z",
            "matches": [], "standings": {}, "rosters": {}, "live": {}, "teamStats": {}}
     if not fixtures:
