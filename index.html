@@ -146,6 +146,7 @@ td.r,th.r{text-align:right}
 .odd{font-weight:600;font-variant-numeric:tabular-nums}
 .odd.val{color:var(--good)}
 .odd.old{color:var(--muted);font-weight:500}
+.nowrap{white-space:nowrap}
 .add{background:none;border:1px solid var(--line);border-radius:6px;width:28px;height:26px;padding:0;font-weight:700;color:var(--accent);line-height:1}
 .add[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 td.c{text-align:center;width:36px;padding-inline:4px}
@@ -233,7 +234,7 @@ footer p{margin:0;max-width:75ch}
       <p>Tiros y tiros al arco por partido jugado en la liga, y la probabilidad de que lo repitan hoy.</p>
     </div>
     <div class="tbl-wrap"><table>
-      <thead><tr><th>Jugador</th><th>Partido</th><th class="r">Tiros/PJ</th><th class="r">Al arco/PJ</th><th class="r">≥1 al arco</th><th class="r">≥2 tiros</th><th class="r">Marca</th><th class="r">Hoy</th></tr></thead>
+      <thead><tr><th>Jugador</th><th>Partido</th><th class="r">Tiros/PJ</th><th class="r">Al arco/PJ</th><th class="r">≥1 al arco</th><th class="r" title="Cuota de Rushbet a 1 o más remates al arco (y a 2 o más, en pequeño)">Cuota</th><th class="r">≥2 tiros</th><th class="r">Marca</th><th class="r">Hoy</th></tr></thead>
       <tbody id="players-body"></tbody>
     </table></div>
   </section>
@@ -367,8 +368,14 @@ function calcMarkets(m, st){
   const ex = extraMarkets(m, rem);
   if (ex) list.push(...ex.list);
   const bk = bookProbs(m);
-  list.forEach(x => { x.book = bk ? bk[x.k] : null; x.odd = m.rb && m.rb[x.k] ? +m.rb[x.k] : null; });
+  list.forEach(x => { x.book = bk ? bk[x.k] : null; const o = rbOdd(m, x.k); x.odd = o.odd; x.oddPre = o.pre; });
   return {list, lh, la, base, rem, ex};
+}
+/* cuota de Rushbet: la actual, o la última antes del inicio (Rushbet quita apuestas en juego y al terminar) */
+function rbOdd(m, k){
+  if (m.rb && m.rb[k]) return {odd: +m.rb[k], pre: false};
+  if (m.rbPre && m.rbPre[k]) return {odd: +m.rbPre[k], pre: m.state !== "pre"};
+  return {odd: null, pre: false};
 }
 /* córners, faltas y tarjetas: promedios de los últimos 10 partidos de liga + lo que va del partido */
 const poisCdf = (k, l) => { if (k < 0) return 0; let s = 0; for (let i = 0; i <= k; i++) s += pois(i, l); return Math.min(1, s); };
@@ -631,10 +638,22 @@ function playerRows(m){
     const live = state.summaries[m.id] && state.summaries[m.id].players;
     r.filter(p => p.pos !== "G" && p.apps >= 2 && p.shots > 0).forEach(p => {
       const s = p.shots / p.apps, g = p.sog / p.apps, gl = p.goals / p.apps;
-      out.push({m, team: t, side, p, s, g, gl, p1sog: 1 - Math.exp(-g), p2s: 1 - Math.exp(-s) * (1 + s), pgoal: 1 - Math.exp(-gl), today: live ? live[p.id] : null});
+      const o = (m.rbp && m.rbp[p.id]) || {};
+      out.push({m, team: t, side, p, s, g, gl, p1sog: 1 - Math.exp(-g), p2s: 1 - Math.exp(-s) * (1 + s), p2sog: 1 - Math.exp(-g) * (1 + g), pgoal: 1 - Math.exp(-gl), today: live ? live[p.id] : null,
+        o1: o["1"] ? +o["1"] : null, o2: o["2"] ? +o["2"] : null});
     });
   });
   return out.sort((a, b) => b.g - a.g || b.s - a.s);
+}
+const playerSel = x => ({k: "p1:" + x.p.id, cat: "Jugador", label: x.p.name + ": 1 o más remates al arco", p: x.p1sog, odd: x.o1, oddPre: x.m.state !== "pre" && x.o1 != null});
+/* cuota de Rushbet a "1 o más remates al arco"; en el título, la de 2 o más */
+function shotOddCell(x, noAdd){
+  if (x.o1 == null && x.o2 == null) return `<span class="odd old" title="Rushbet no tiene cuota de remates para este jugador">–</span>`;
+  if (x.o1 == null) return `<span class="odd old" title="Rushbet solo ofrece 2 o más remates al arco para este jugador (modelo ${pct(x.p2sog)})">2+: ${fmtOdd(x.o2)}</span>`;
+  const sel = playerSel(x), v = x.p1sog * x.o1;
+  const t2 = x.o2 ? ` · 2 o más al arco: ${fmtOdd(x.o2)} (modelo ${pct(x.p2sog)})` : "";
+  const cell = `<span class="odd${x.m.state !== "pre" ? " old" : v >= 1.05 ? " val" : ""}" title="1 o más remates al arco en Rushbet. Prob. del modelo × cuota = ${v.toFixed(2)}${t2}${x.m.state !== "pre" ? " · cuota antes del inicio" : ""}">${fmtOdd(x.o1)}${x.o2 ? `<small class="mini"> · ${fmtOdd(x.o2)}</small>` : ""}</span>`;
+  return cell + (x.m.state === "post" || noAdd ? "" : " " + addBtn(x.m, sel));
 }
 function todayCell(x){
   if (!x.today) return x.m.state === "pre" ? "–" : "no jugó";
@@ -696,9 +715,9 @@ function render(){
     `<tr><td>${esc(x.p.name)}${x.p.inj ? ' <span class="mini" title="Aparece con lesión">(lesión)</span>' : ""} <span class="mini">${esc(x.team.name)}</span></td>
      <td class="mini">${esc(x.m.home.abbr)}–${esc(x.m.away.abbr)} ${stateCell(x.m)}</td>
      <td class="r num">${x.s.toFixed(2)}</td><td class="r num">${x.g.toFixed(2)}</td>
-     <td class="r num pct${x.p1sog >= 0.6 ? " hi" : ""}">${pct(x.p1sog)}</td><td class="r num pct${x.p2s >= 0.6 ? " hi" : ""}">${pct(x.p2s)}</td><td class="r num">${pct(x.pgoal)}</td>
+     <td class="r num pct${x.p1sog >= 0.6 ? " hi" : ""}">${pct(x.p1sog)}</td><td class="r nowrap">${shotOddCell(x)}</td><td class="r num pct${x.p2s >= 0.6 ? " hi" : ""}">${pct(x.p2s)}</td><td class="r num">${pct(x.pgoal)}</td>
      <td class="mini">${todayCell(x)}</td></tr>`).join("")
-    : `<tr><td colspan="8" class="loading">${state.loaded ? "No hay jugadores con tiros registrados en los partidos que faltan." : "Cargando…"}</td></tr>`;
+    : `<tr><td colspan="9" class="loading">${state.loaded ? "No hay jugadores con tiros registrados en los partidos que faltan." : "Cargando…"}</td></tr>`;
 
   // partidos
   const live = all.filter(m => m.state === "in").length;
@@ -777,13 +796,13 @@ function detailHtml(m, mk, st){
     </div>${mk.base === "tabla" ? "" : `<p class="note">${mk.base ? "Sin tabla de posiciones: el modelo usa los goles de los últimos partidos de cada equipo, sin ajustar por el nivel de los rivales." : "Sin datos suficientes de estos equipos: el modelo usa promedios generales, así que estas probabilidades no dicen nada de ellos."}</p>`}</div>`;
   const mkt = `<div class="tbl-wrap"><table><thead><tr><th>Mercado</th><th class="r">Modelo</th><th class="r">Mercado</th><th class="r">Rushbet</th><th class="c" title="Agregar a la combinada">+</th></tr></thead><tbody>
       ${mk.list.map(x => `<tr><td>${esc(x.label)}</td><td class="r num pct${x.p >= 0.7 ? " hi" : ""}">${pct(x.p)}</td><td class="r num">${x.book != null ? pct(x.book) : "–"}</td><td class="r">${oddCell(m, x)}</td><td class="c">${m.state === "post" ? "" : addBtn(m, x)}</td></tr>`).join("")}
-    </tbody></table></div>${m.state === "in" ? `<p class="note">En juego: probabilidad del resultado final con el marcador actual y el ${esc(m.clock || "")}.</p>` : ""}${m.odds && m.odds.prov && m.state === "pre" ? `<p class="note">«Mercado» sale de las cuotas de ${esc(m.odds.prov)}.</p>` : ""}<p class="note">${m.rb ? `Cuotas Rushbet leídas a las ${esc(fmtTime(m.rbAt))}${m.state === "in" ? "; en juego cambian a cada minuto, confírmalas en Rushbet" : ""}. En verde, las que pagan más de lo que el modelo cree justo.` : "Todavía no hay cuotas de Rushbet para este partido. Puedes agregar la línea a la combinada y escribir la cuota a mano."}</p>`;
+    </tbody></table></div>${m.state === "in" ? `<p class="note">En juego: probabilidad del resultado final con el marcador actual y el ${esc(m.clock || "")}.</p>` : ""}${m.odds && m.odds.prov && m.state === "pre" ? `<p class="note">«Mercado» sale de las cuotas de ${esc(m.odds.prov)}.</p>` : ""}<p class="note">${rbNote(m)}</p>`;
   let players;
   if (!tag || tag === "loading") players = `<p class="loading">Cargando tiros por jugador…</p>`;
   else if (tag.startsWith("err:")) players = `<p class="loading">${esc(tag.slice(4))} <button type="button" class="btn ghost" data-players="${esc(m.id)}">Reintentar</button></p>`;
-  else players = rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Jugador</th><th class="r">PJ</th><th class="r">Tiros/PJ</th><th class="r">Al arco/PJ</th><th class="r">≥1 al arco</th><th class="r">≥2 tiros</th><th class="r">Marca</th>${m.state !== "pre" ? "<th>Hoy</th>" : ""}</tr></thead><tbody>
-      ${rows.slice(0, 16).map(x => `<tr><td>${esc(x.p.name)} <span class="mini">${esc(x.team.abbr)}${x.p.inj ? " · lesión" : ""}</span></td><td class="r num">${x.p.apps}</td><td class="r num">${x.s.toFixed(2)}</td><td class="r num">${x.g.toFixed(2)}</td>
-        <td class="r num pct${x.p1sog >= 0.6 ? " hi" : ""}">${pct(x.p1sog)}</td><td class="r num pct${x.p2s >= 0.6 ? " hi" : ""}">${pct(x.p2s)}</td><td class="r num">${pct(x.pgoal)}</td>${m.state !== "pre" ? `<td class="mini">${todayCell(x)}</td>` : ""}</tr>`).join("")}
+  else players = rows.length ? `<div class="tbl-wrap"><table><thead><tr><th>Jugador</th><th class="r">Tiros/PJ</th><th class="r">Al arco/PJ</th><th class="r">≥1 al arco</th><th class="r" title="Cuota de Rushbet a 1 o más remates al arco (y a 2 o más, en pequeño)">Cuota</th><th class="r">≥2 tiros</th><th class="r">Marca</th>${m.state !== "pre" ? "<th>Hoy</th>" : ""}</tr></thead><tbody>
+      ${rows.slice(0, 16).map(x => `<tr><td>${esc(x.p.name)}<br><span class="mini">${esc(x.team.abbr)} · ${x.p.apps} PJ${x.p.inj ? " · lesión" : ""}</span></td><td class="r num">${x.s.toFixed(2)}</td><td class="r num">${x.g.toFixed(2)}</td>
+        <td class="r num pct${x.p1sog >= 0.6 ? " hi" : ""}">${pct(x.p1sog)}</td><td class="r nowrap">${shotOddCell(x, true)}</td><td class="r num pct${x.p2s >= 0.6 ? " hi" : ""}">${pct(x.p2s)}</td><td class="r num">${pct(x.pgoal)}</td>${m.state !== "pre" ? `<td class="mini">${todayCell(x)}</td>` : ""}</tr>`).join("")}
     </tbody></table></div>` : `<p class="loading">Todavía no hay tiros por jugador para estos equipos.</p>`;
   const follow = `<div class="follow">${[m.home, m.away].map(t => `<button type="button" class="star" data-fav="${esc(favKey(m, t))}" aria-pressed="${isFav(m, t)}">${isFav(m, t) ? "★ Siguiendo" : "☆ Seguir"} ${esc(t.name)}</button>`).join("")}</div>`;
   return `<div class="detail">
@@ -803,12 +822,25 @@ const inCombi = id => combi.sel.some(s => s.id === id);
 const dropManual = id => { const o = {}; Object.keys(combi.manual).forEach(k => { if (k !== id) o[k] = combi.manual[k]; }); combi.manual = o; };
 function oddCell(m, x){
   if (x.odd == null) return `<span class="odd old">–</span>`;
-  const v = x.p * x.odd, cls = m.state === "in" ? " old" : v >= 1.05 ? " val" : "";
-  return `<span class="odd${cls}" title="Prob. del modelo × cuota = ${v.toFixed(2)}${m.state === "in" ? " · en juego la cuota pudo cambiar" : ""}">${fmtOdd(x.odd)}</span>`;
+  const v = x.p * x.odd, cls = m.state !== "pre" ? " old" : v >= 1.05 ? " val" : "";
+  const why = x.oddPre ? " · cuota antes del inicio del partido" : m.state === "in" ? " · en juego la cuota pudo cambiar" : "";
+  return `<span class="odd${cls}" title="Prob. del modelo × cuota = ${v.toFixed(2)}${why}">${fmtOdd(x.odd)}${x.oddPre ? "*" : ""}</span>`;
+}
+function rbNote(m){
+  const pre = m.rbPre ? ` Las marcadas con * son la última cuota antes del inicio (leída a las ${esc(fmtTime(m.rbPreAt))}).` : "";
+  if (m.state === "post") return m.rbPre ? `Partido terminado: cuotas de Rushbet antes del inicio (leídas a las ${esc(fmtTime(m.rbPreAt))}).` : "No alcanzamos a guardar cuotas de Rushbet de este partido.";
+  if (m.rb) return `Cuotas Rushbet leídas a las ${esc(fmtTime(m.rbAt))}${m.state === "in" ? "; en juego cambian a cada minuto, confírmalas en Rushbet" : ". En verde, las que pagan más de lo que el modelo cree justo"}.${m.state === "in" ? pre : ""} Rushbet no ofrece todos los mercados en todos los partidos (las faltas casi nunca, y las tarjetas solo en algunas ligas).`;
+  if (m.rbPre) return `En juego Rushbet suspendió sus apuestas.${pre}`;
+  return "Todavía no hay cuotas de Rushbet para este partido. Puedes agregar la línea a la combinada y escribir la cuota a mano.";
 }
 function addBtn(m, x){
   const id = selId(m, x), on = inCombi(id);
   return `<button type="button" class="add" data-combi="${esc(id)}" aria-pressed="${on}" aria-label="${on ? "Quitar de" : "Agregar a"} la combinada: ${esc(x.label)}" title="${on ? "Quitar de la combinada" : "Agregar a la combinada"}">${on ? "✓" : "+"}</button>`;
+}
+/* una línea de la combinada: un mercado del partido o "p1:<jugador>" (al menos 1 remate al arco) */
+function findSel(m, k){
+  if (k.startsWith("p1:")) { const r = playerRows(m).find(x => x.p.id === k.slice(3)); return r ? playerSel(r) : null; }
+  return markets(m, state.standings[m.lg]).list.find(y => y.k === k);
 }
 function toggleCombi(id){
   const i = combi.sel.findIndex(s => s.id === id);
@@ -816,7 +848,7 @@ function toggleCombi(id){
   else {
     const cut = id.indexOf("|"), mid = id.slice(0, cut), k = id.slice(cut + 1);
     const m = findMatch(mid); if (!m) return;
-    const x = markets(m, state.standings[m.lg]).list.find(y => y.k === k); if (!x) return;
+    const x = findSel(m, k); if (!x) return;
     combi.sel.push({id, mid, k, lg: m.lg, label: x.label, match: m.home.name + " – " + m.away.name, date: m.date, p: x.p, odd: x.odd});
   }
   saveCombi();
@@ -825,7 +857,7 @@ function toggleCombi(id){
 function combiRows(){
   return combi.sel.map(s => {
     const m = findMatch(s.mid);
-    if (m) { const x = markets(m, state.standings[m.lg]).list.find(y => y.k === s.k); if (x) { s.p = x.p; s.odd = x.odd; s.label = x.label; } }
+    if (m) { const x = findSel(m, s.k); if (x) { s.p = x.p; s.odd = x.odd; s.label = x.label; } }
     const man = parseOdd(combi.manual[s.id]);
     return {s, m, live: m && m.state === "in", done: m && m.state === "post", odd: man || s.odd, man: !!man};
   });

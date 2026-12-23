@@ -18,8 +18,8 @@ col = db.collection("ligas")
 
 def huella(d):
     """Resumen del contenido sin las horas de lectura, que cambian en cada corrida aunque nada más cambie."""
-    d = {k: v for k, v in d.items() if k not in ("updatedAt", "date", "days", "rbAt")}
-    d["matches"] = [{k: v for k, v in m.items() if k != "rbAt"} for m in d.get("matches") or []]
+    d = {k: v for k, v in d.items() if k not in ("updatedAt", "date", "days", "rbAt", "rbPreAt")}
+    d["matches"] = [{k: v for k, v in m.items() if k not in ("rbAt", "rbPreAt")} for m in d.get("matches") or []]
     return hashlib.sha1(json.dumps(d, sort_keys=True).encode()).hexdigest()
 
 
