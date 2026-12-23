@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Lee ESPN y deja un JSON por liga en el directorio indicado (por defecto ./pizarra-datos).
+"""Lee ESPN y deja un JSON por competición en el directorio indicado (por defecto ./pizarra-datos).
 Uso: python3 scripts/actualizar_espn.py data
-Deja data/<liga>.json y data/ligas.json (todas juntas), que es lo que lee la app."""
-import json, sys, os, datetime, concurrent.futures as cf, urllib.request
+Deja data/<código>.json y data/ligas.json (todas juntas), que es lo que lee la app.
+Los partidos salen de soccer/all: una consulta por día trae los de todas las competiciones a la vez;
+las que se muestran están en scripts/competiciones.py."""
+import json, sys, os, datetime, time, concurrent.futures as cf, urllib.request
+
+from competiciones import CODIGOS, INFO, POR_ID, SOLO_HISTORIAL
 
 API = "https://site.api.espn.com/apis"
-LEAGUES = [("eng.1", "Premier League"), ("esp.1", "LaLiga"), ("ita.1", "Serie A"), ("ger.1", "Bundesliga"),
-           ("fra.1", "Ligue 1"), ("ned.1", "Eredivisie"), ("por.1", "Primeira Liga"), ("bel.1", "Pro League (Bélgica)"),
-           ("tur.1", "Süper Lig"), ("sco.1", "Premiership (Escocia)"),
-           ("uefa.champions", "Champions League"), ("uefa.europa", "Europa League"), ("uefa.europa.conf", "Conference League"),
-           ("col.1", "Liga BetPlay (Colombia)")]
 OUT = sys.argv[1] if len(sys.argv) > 1 else "pizarra-datos"
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "historial")
+DIAS_HISTORIAL = int(os.environ.get("PIZARRA_DIAS_HISTORIAL", "150"))  # alcanza para los últimos 10 partidos de cada equipo
 _NOW = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(hours=5)  # hora de Bogotá
 TODAY = _NOW.strftime("%Y%m%d")
 DIAS = int(os.environ.get("PIZARRA_DIAS", "5"))  # hoy y los días siguientes
@@ -20,7 +20,9 @@ ROSTER_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "d
 
 
 def get(url):
-    for _ in range(3):
+    for i in range(3):
+        if i:
+            time.sleep(i)
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
                 return json.loads(r.read().decode("utf-8"))
@@ -35,9 +37,24 @@ def pick(x):
     return (x.get("close") or {}).get("odds") or (x.get("open") or {}).get("odds")
 
 
-def c_scoreboard(j, lg):
+def by_comp(j):
+    """Agrupa los partidos de soccer/all por competición (el uid trae el id: s:600~l:<id>~e:<partido>)."""
+    out = {}
+    for ev in j.get("events") or []:
+        lid = next((x[2:] for x in (ev.get("uid") or "").split("~") if x.startswith("l:")), None)
+        lg = POR_ID.get(lid) or SOLO_HISTORIAL.get(lid)
+        if lg:
+            out.setdefault(lg, []).append(ev)
+    return out
+
+
+def day_feed(day):
+    return by_comp(get(f"{API}/site/v2/sports/soccer/all/scoreboard?dates={day}&limit=1000"))
+
+
+def c_scoreboard(events, lg):
     out = []
-    for ev in j.get("events", []):
+    for ev in events:
         c = ev["competitions"][0]
         st = ev.get("status") or c.get("status")
 
@@ -111,10 +128,10 @@ def c_summary(j):
     return out
 
 
-def c_history(j):
+def c_history(events):
     """Partidos terminados de un día: córners, faltas, tarjetas y goles por lado."""
     rows = []
-    for ev in j.get("events", []):
+    for ev in events:
         if not ev["status"]["type"].get("completed"):
             continue
         c = ev["competitions"][0]
@@ -130,49 +147,49 @@ def c_history(j):
             r[k + "g"] = int(x.get("score") or 0)
             r[k + "y"] = sum(1 for d in c.get("details") or [] if d.get("yellowCard") and (d.get("team") or {}).get("id") == tid)
             r[k + "r"] = sum(1 for d in c.get("details") or [] if d.get("redCard") and (d.get("team") or {}).get("id") == tid)
+        if not (r["hf"] or r["af"]):  # sin faltas = ESPN no registró las estadísticas de este partido: no son ceros reales
+            r.update({k: None for k in ("hc", "ac", "hf", "af", "hy", "ay", "hr", "ar")})
         rows.append(r)
     return rows
 
 
-def cal_days(calendar):
-    """Días de la temporada. Las ligas traen la lista de fechas; las copas (Champions, etc.)
-    solo traen las fases, así que se recorre cada día desde el inicio de la primera fase."""
-    days = {x[:10].replace("-", "") for x in calendar if isinstance(x, str)}
-    starts = [e.get("startDate") for c in calendar if isinstance(c, dict) for e in (c.get("entries") or [c])]
-    starts = [x for x in starts if isinstance(x, str)]
-    if starts:
-        d = datetime.datetime.strptime(min(starts)[:10], "%Y-%m-%d")
-        while d.strftime("%Y%m%d") < TODAY:
-            days.add(d.strftime("%Y%m%d")); d += datetime.timedelta(days=1)
-    return sorted(x for x in days if x < TODAY)
-
-
-def history(lg, calendar):
-    """Lee (y guarda en caché) los días ya jugados de la temporada."""
-    d = os.path.join(CACHE, lg); os.makedirs(d, exist_ok=True)
-    days = cal_days(calendar)
-    out = []
+def history():
+    """Partidos terminados de los últimos DIAS_HISTORIAL días, por competición: {código: [partidos]}.
+    Cada día se guarda en data/historial/<día>.json y no se vuelve a pedir."""
+    os.makedirs(CACHE, exist_ok=True)
+    ago = lambda i: (_NOW - datetime.timedelta(days=i)).strftime("%Y%m%d")  # noqa
+    days = [ago(i) for i in range(DIAS_HISTORIAL, 0, -1)]
 
     def one(day):
-        f = os.path.join(d, day + ".json")
+        f = os.path.join(CACHE, day + ".json")
         if os.path.exists(f):
             with open(f) as fh:
                 return json.load(fh)
-        j = get(f"{API}/site/v2/sports/soccer/{lg}/scoreboard?dates={day}")
-        rows = c_history(j)
-        if all(e["status"]["type"].get("completed") or e["status"]["type"].get("state") == "post" for e in j.get("events", [])):
+        try:
+            feed = day_feed(day)
+        except Exception as e:  # noqa
+            print(f"historial {day}: no disponible ({e})")
+            return {}
+        rows = {lg: r for lg, r in ((lg, c_history(evs)) for lg, evs in sorted(feed.items())) if r}
+        closed = all(e["status"]["type"].get("completed") or e["status"]["type"].get("state") == "post" for evs in feed.values() for e in evs)
+        if closed or day < ago(3):  # un partido aplazado puede quedar "por jugar" para siempre: a los 3 días se cierra igual
             with open(f, "w") as fh:
-                json.dump(rows, fh)
+                json.dump(rows, fh, separators=(",", ":"))
         return rows
+    out = {}
     with cf.ThreadPoolExecutor(8) as ex:
         for rows in ex.map(one, days):
-            out.extend(rows)
+            for lg, r in rows.items():
+                out.setdefault(lg, []).extend(r)
+    for f in os.listdir(CACHE):  # días que ya no se usan
+        if f.endswith(".json") and f[:-5] < days[0]:
+            os.remove(os.path.join(CACHE, f))
     return out
 
 
 def team_stats(rows, tid, n=10):
     games = sorted([r for r in rows if tid in (r["h"], r["a"])], key=lambda r: r["date"])[-n:]
-    acc = {"n": 0, "cf": 0, "ca": 0, "ff": 0, "fa": 0, "yf": 0, "ya": 0, "rf": 0, "ra": 0, "gf": 0, "ga": 0, "nc": 0, "nf": 0}
+    acc = {"n": 0, "cf": 0, "ca": 0, "ff": 0, "fa": 0, "yf": 0, "ya": 0, "rf": 0, "ra": 0, "gf": 0, "ga": 0, "nc": 0, "nf": 0, "nk": 0}
     for r in games:
         me, op = ("h", "a") if r["h"] == tid else ("a", "h")
         acc["n"] += 1
@@ -180,7 +197,8 @@ def team_stats(rows, tid, n=10):
             acc["nc"] += 1; acc["cf"] += r[me + "c"]; acc["ca"] += r[op + "c"]
         if r[me + "f"] is not None and r[op + "f"] is not None:
             acc["nf"] += 1; acc["ff"] += r[me + "f"]; acc["fa"] += r[op + "f"]
-        acc["yf"] += r[me + "y"]; acc["ya"] += r[op + "y"]; acc["rf"] += r[me + "r"]; acc["ra"] += r[op + "r"]
+        if r[me + "y"] is not None:
+            acc["nk"] += 1; acc["yf"] += r[me + "y"]; acc["ya"] += r[op + "y"]; acc["rf"] += r[me + "r"]; acc["ra"] += r[op + "r"]
         acc["gf"] += r[me + "g"]; acc["ga"] += r[op + "g"]
     return acc
 
@@ -203,58 +221,69 @@ def roster(lg, t, fresh):
     return rows
 
 
-def league(lg, name):
-    sb = get(f"{API}/site/v2/sports/soccer/{lg}/scoreboard?dates={TODAY}")
-    matches = c_scoreboard(sb, lg)
-    seen = {m["id"] for m in matches}
-    for d in DAYS[1:]:
-        for m in c_scoreboard(get(f"{API}/site/v2/sports/soccer/{lg}/scoreboard?dates={d}"), lg):
-            if m["id"] not in seen:
-                seen.add(m["id"]); matches.append(m)
-    doc = {"lg": lg, "name": name, "date": TODAY, "days": DAYS, "updatedAt": datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds") + "Z",
-           "matches": matches, "standings": {}, "rosters": {}, "live": {}}
+def league(lg, events, hist, all_hist):
+    info = INFO[lg]
+    doc = {"lg": lg, **info, "date": TODAY, "days": DAYS, "updatedAt": datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds") + "Z",
+           "matches": c_scoreboard(events, lg), "standings": {}, "rosters": {}, "live": {}, "teamStats": {}}
+    matches = doc["matches"]
     if not matches:
         return doc
-    doc["standings"] = c_standings(get(f"{API}/v2/sports/soccer/{lg}/standings"))
-    cal = ((sb.get("leagues") or [{}])[0]).get("calendar") or []
-    try:
-        hist = history(lg, cal)
-        all_teams = {m[s]["id"] for m in matches for s in ("home", "away")}
-        doc["teamStats"] = {t: team_stats(hist, t) for t in all_teams}
-    except Exception as e:  # noqa
-        print(f"{lg}: historial no disponible ({e})")
-        doc["teamStats"] = {}
+
+    def safe(what, fn, default):
+        """Las competiciones chicas no siempre traen tabla, plantillas o detalle: se muestran igual sin eso."""
+        try:
+            return fn()
+        except Exception as e:  # noqa
+            print(f"{lg}: sin {what} ({e})")
+            return default
+    if info["tipo"] != "supercopa":
+        doc["standings"] = safe("tabla", lambda: c_standings(get(f"{API}/v2/sports/soccer/{lg}/standings")), {})
+    # en liga cuentan los partidos de esa liga; en copas, los últimos de cada equipo en cualquier competición
+    rows = hist.get(lg, []) if info["tipo"] == "liga" else all_hist
+    doc["teamStats"] = {t: team_stats(rows, t) for t in {m[s]["id"] for m in matches for s in ("home", "away")}}
     teams = {m[s]["id"] for m in matches for s in ("home", "away") if m["state"] != "post"}
     playing = {m[s]["id"] for m in matches for s in ("home", "away") if m["state"] == "in"}
     with cf.ThreadPoolExecutor(6) as ex:
-        doc["rosters"] = dict(zip(teams, ex.map(lambda t: roster(lg, t, t in playing), teams)))
+        got = ex.map(lambda t: safe(f"plantilla {t}", lambda: roster(lg, t, t in playing), []), teams)
+        doc["rosters"] = {t: r for t, r in zip(teams, got) if r}
         played = [m["id"] for m in matches if m["state"] != "pre"]
-        doc["live"] = dict(zip(played, ex.map(lambda i: c_summary(get(f"{API}/site/v2/sports/soccer/{lg}/summary?event={i}")), played)))
+        doc["live"] = dict(zip(played, ex.map(lambda i: safe(f"detalle {i}", lambda: c_summary(get(f"{API}/site/v2/sports/soccer/{lg}/summary?event={i}")), {}), played)))
     return doc
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    events, seen = {lg: [] for lg in CODIGOS}, set()
     with cf.ThreadPoolExecutor(5) as ex:
-        futs = {ex.submit(league, lg, nm): lg for lg, nm in LEAGUES}
-        for f, lg in futs.items():
+        for feed in ex.map(day_feed, DAYS):  # si un día falla se detiene todo: es mejor conservar los datos anteriores
+            for lg, evs in feed.items():
+                for ev in evs:
+                    if lg in events and ev["id"] not in seen:
+                        seen.add(ev["id"]); events[lg].append(ev)
+    hist = history()
+    all_hist = [r for rows in hist.values() for r in rows]
+    ligas = []
+    with cf.ThreadPoolExecutor(5) as ex:
+        futs = {lg: ex.submit(league, lg, events[lg], hist, all_hist) for lg in CODIGOS}
+        for lg, f in futs.items():
+            path = os.path.join(OUT, lg + ".json")
             try:
                 doc = f.result()
             except Exception as e:  # noqa
                 print(f"{lg}: ERROR {e}")
+                if os.path.exists(path):
+                    with open(path) as fh:
+                        ligas.append(json.load(fh))
                 continue
-            path = os.path.join(OUT, lg + ".json")
             with open(path, "w") as fh:
                 json.dump(doc, fh, ensure_ascii=False, separators=(",", ":"))
-            print(f"{lg}: {len(doc['matches'])} partidos, {os.path.getsize(path)} bytes -> {path}")
-    ligas = []
-    for lg, _ in LEAGUES:
-        p = os.path.join(OUT, lg + ".json")
-        if os.path.exists(p):
-            with open(p) as fh:
-                ligas.append(json.load(fh))
+            ligas.append(doc)
+            if doc["matches"]:
+                print(f"{lg}: {len(doc['matches'])} partidos, {os.path.getsize(path)} bytes -> {path}")
     with open(os.path.join(OUT, "ligas.json"), "w") as fh:
         json.dump({"updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "ligas": ligas}, fh, ensure_ascii=False, separators=(",", ":"))
+    print(f"Total: {sum(len(d['matches']) for d in ligas)} partidos en {sum(1 for d in ligas if d['matches'])} de {len(CODIGOS)} competiciones")
 
 
-main()
+if __name__ == "__main__":
+    main()
